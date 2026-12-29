@@ -1,7 +1,6 @@
 import { z } from 'zod';
 import { COMPLAINT_STATUSES, PRIORITIES } from '../models/Complaint';
-
-const objectId = z.string().regex(/^[a-f\d]{24}$/i, 'Invalid id');
+import { objectId, pagination } from './common';
 
 export const createComplaintSchema = z.object({
   title: z.string().trim().min(5).max(120),
@@ -34,8 +33,7 @@ export const listComplaintsQuery = z.object({
   status: z.enum(COMPLAINT_STATUSES).optional(),
   department: objectId.optional(),
   priority: z.enum(PRIORITIES).optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(50).default(10),
+  ...pagination,
 });
 
 export type CreateComplaintInput = z.infer<typeof createComplaintSchema>;

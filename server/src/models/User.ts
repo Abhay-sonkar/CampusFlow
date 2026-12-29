@@ -29,7 +29,7 @@ const userSchema = new Schema<IUser>(
     // Hash of the user's current refresh token (never the token itself)
     refreshTokenHash: { type: String, select: false },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 // Hash the password whenever it is set or changed

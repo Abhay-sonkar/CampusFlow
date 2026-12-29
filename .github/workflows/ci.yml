@@ -31,9 +31,19 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
 
     env:
       TEST_MONGO_URI: mongodb://localhost:27017
+      TEST_REDIS_URL: redis://localhost:6379/15
 
     steps:
       - uses: actions/checkout@v5
@@ -47,6 +57,9 @@ jobs:
       # "ci" installs exactly what package-lock.json says (and fails if it is out of date)
       - name: Install dependencies
         run: npm ci
+
+      - name: Lint and check formatting
+        run: npm run lint && npm run format:check
 
       - name: Type-check and compile
         run: npm run build

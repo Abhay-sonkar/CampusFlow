@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { RESOURCE_TYPES } from '../models/Resource';
+import { paginationWith } from './common';
 
 export const createResourceSchema = z.object({
   name: z.string().trim().min(2).max(80),
@@ -18,8 +19,7 @@ export const listResourcesQuery = z.object({
   type: z.enum(RESOURCE_TYPES).optional(),
   q: z.string().trim().min(1).optional(),
   includeInactive: z.enum(['true']).optional(), // honoured for COLLEGE_ADMIN only
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
+  ...paginationWith(20),
 });
 
 export type CreateResourceInput = z.infer<typeof createResourceSchema>;

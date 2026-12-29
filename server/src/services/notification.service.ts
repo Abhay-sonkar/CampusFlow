@@ -28,8 +28,6 @@ export async function notifyUsers(userIds: unknown[], spec: NotifySpec) {
   const ids = [...new Set(userIds.map(String))];
   if (ids.length === 0) return 0;
 
-  await Notification.init(); // the unique index must exist for the duplicate protection to work
-
   // Insert in chunks of 500 so one big audience never becomes one giant database call
   for (let i = 0; i < ids.length; i += 500) {
     const docs = ids.slice(i, i + 500).map((user) => ({
@@ -59,7 +57,7 @@ export async function notifyUsers(userIds: unknown[], spec: NotifySpec) {
           subject: spec.title,
           text: `${spec.title}\n\n${spec.body ?? ''}\n\nOpen CampusFlow to see the details.`,
         },
-        jobId ? { jobId } : undefined
+        jobId ? { jobId } : undefined,
       );
     }
   }
@@ -81,7 +79,11 @@ export async function listForUser(userId: string, query: { unread?: 'true'; page
     Notification.countDocuments(filter),
     unreadCount(userId),
   ]);
-  return { items, unread, pagination: { page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) } };
+  return {
+    items,
+    unread,
+    pagination: { page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) },
+  };
 }
 
 export async function markRead(userId: string, id: string) {

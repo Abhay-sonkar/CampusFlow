@@ -25,7 +25,7 @@ router.post(
   '/:id/status',
   authorize('FACULTY', 'CLUB_ADMIN', 'COLLEGE_ADMIN'),
   validate(statusSchema),
-  asyncHandler(complaints.changeStatus)
+  asyncHandler(complaints.changeStatus),
 );
 router.post('/:id/confirm', asyncHandler(complaints.confirm));
 router.post('/:id/reopen', validate(reopenSchema), asyncHandler(complaints.reopen));

@@ -58,7 +58,7 @@ const complaintSchema = new Schema<IComplaint>(
     resolvedAt: Date,
     closedAt: Date,
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 complaintSchema.index({ createdBy: 1, createdAt: -1 });

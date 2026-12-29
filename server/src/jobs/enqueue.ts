@@ -1,6 +1,7 @@
 import { JobsOptions } from 'bullmq';
 import { queue } from '../config/queue';
 import { JobData, JobName } from './types';
+import { logger } from '../config/logger';
 
 const ADD_TIMEOUT_MS = 2000;
 
@@ -25,7 +26,7 @@ export async function enqueueJob<N extends JobName>(name: N, data: JobData[N], o
       ]);
       return;
     } catch (err) {
-      console.warn(`[queue] could not queue "${name}", running it here instead: ${(err as Error).message}`);
+      logger.warn({ err, job: name }, 'Could not queue job, running it in this process');
     } finally {
       clearTimeout(timer);
     }
@@ -35,6 +36,6 @@ export async function enqueueJob<N extends JobName>(name: N, data: JobData[N], o
   setImmediate(() => {
     import('./handlers')
       .then((m) => m.processJob(name, data))
-      .catch((err) => console.error(`[queue] job "${name}" failed:`, err));
+      .catch((err) => logger.error({ err, job: name }, 'In-process job failed'));
   });
 }

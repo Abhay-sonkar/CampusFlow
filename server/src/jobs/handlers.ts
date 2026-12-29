@@ -9,6 +9,7 @@ import { sendEmail } from '../services/email.service';
 import { notifyUsers } from '../services/notification.service';
 import { JobData, JobName } from './types';
 import '../models/Resource'; // registers the model, so populate('resource') works inside the worker
+import { logger } from '../config/logger';
 
 /*
  * The work done by the worker. One small function per kind of job.
@@ -80,20 +81,52 @@ async function complaintUpdated({ complaintId, actorId, status }: JobData['compl
 
   switch (status) {
     case 'ASSIGNED':
-      await tell(creator, `Your complaint was assigned: ${complaint.title}`, 'A staff member is now responsible for it.');
+      await tell(
+        creator,
+        `Your complaint was assigned: ${complaint.title}`,
+        'A staff member is now responsible for it.',
+      );
       await tell(assignee, `New complaint assigned to you: ${complaint.title}`, preview(complaint.description));
       break;
     case 'IN_PROGRESS':
-      await tell(creator, `Work has started on your complaint: ${complaint.title}`, lastNote ?? 'Someone is working on it.');
-      await tell(assignee, `Complaint reopened: ${complaint.title}`, lastNote ?? 'The student says it is not fixed yet.');
+      await tell(
+        creator,
+        `Work has started on your complaint: ${complaint.title}`,
+        lastNote ?? 'Someone is working on it.',
+      );
+      await tell(
+        assignee,
+        `Complaint reopened: ${complaint.title}`,
+        lastNote ?? 'The student says it is not fixed yet.',
+      );
       break;
     case 'RESOLVED':
-      await tell(creator, `Your complaint was resolved: ${complaint.title}`, 'Please confirm it is fixed, or reopen it.', true);
+      await tell(
+        creator,
+        `Your complaint was resolved: ${complaint.title}`,
+        'Please confirm it is fixed, or reopen it.',
+        true,
+      );
       break;
     case 'CLOSED':
       await tell(assignee, `Complaint closed: ${complaint.title}`, 'The student confirmed the fix.');
       break;
   }
+}
+
+async function complaintCommented({ complaintId, commentId, actorId }: JobData['complaint.commented']) {
+  const complaint = await Complaint.findById(complaintId);
+  const comment = complaint?.comments.find((c) => String((c as { _id?: unknown })._id) === commentId);
+  if (!complaint || !comment) return;
+  // Creator and assignee, except whoever wrote the comment
+  const recipients = [complaint.createdBy, complaint.assignedTo].filter((id) => id && String(id) !== actorId);
+  await notifyUsers(recipients, {
+    type: 'COMPLAINT',
+    title: `New comment on: ${complaint.title}`,
+    body: preview(comment.text),
+    link: `/complaints/${complaint.id}`,
+    dedupeKey: `complaint:${complaint.id}:comment:${commentId}`,
+  });
 }
 
 async function bookingDecided({ bookingId }: JobData['booking.decided']) {
@@ -120,13 +153,16 @@ async function opportunityCreated({ opportunityId }: JobData['opportunity.create
   if (opp.eligibility.branches.length) filter.branch = { $in: opp.eligibility.branches };
   if (opp.eligibility.years.length) filter.year = { $in: opp.eligibility.years };
   const students = await User.find(filter).collation(ci).select('_id');
-  await notifyUsers(students.map((s) => s.id), {
-    type: 'OPPORTUNITY',
-    title: `New ${LABELS[opp.category] ?? 'opportunity'}: ${opp.title}`,
-    body: `${opp.organization}. Deadline: ${when(opp.deadline)}`,
-    link: `/opportunities/${opp.id}`,
-    dedupeKey: `opp:${opp.id}:new`,
-  });
+  await notifyUsers(
+    students.map((s) => s.id),
+    {
+      type: 'OPPORTUNITY',
+      title: `New ${LABELS[opp.category] ?? 'opportunity'}: ${opp.title}`,
+      body: `${opp.organization}. Deadline: ${when(opp.deadline)}`,
+      link: `/opportunities/${opp.id}`,
+      dedupeKey: `opp:${opp.id}:new`,
+    },
+  );
 }
 
 // Runs every hour (scheduled by the worker): reminds people about deadlines in the next 24 hours
@@ -142,14 +178,17 @@ async function deadlinesScan() {
       Application.distinct('user', { opportunity: opp._id }),
     ]);
     const done = new Set(applied.map(String));
-    await notifyUsers(saved.filter((u) => !done.has(String(u))), {
-      type: 'DEADLINE',
-      title: `Closing within 24 hours: ${opp.title}`,
-      body: `Deadline: ${when(opp.deadline)}`,
-      link: `/opportunities/${opp.id}`,
-      dedupeKey: `deadline:opp:${opp.id}`, // the hourly scan sees it up to 24 times; this keeps it to one reminder
-      email: true,
-    });
+    await notifyUsers(
+      saved.filter((u) => !done.has(String(u))),
+      {
+        type: 'DEADLINE',
+        title: `Closing within 24 hours: ${opp.title}`,
+        body: `Deadline: ${when(opp.deadline)}`,
+        link: `/opportunities/${opp.id}`,
+        dedupeKey: `deadline:opp:${opp.id}`, // the hourly scan sees it up to 24 times; this keeps it to one reminder
+        email: true,
+      },
+    );
   }
 
   const notices = await Notice.find({ status: 'PUBLISHED', deadline: { $gt: now, $lte: soon } }).limit(500);
@@ -162,7 +201,7 @@ async function deadlinesScan() {
       dedupeKey: `deadline:notice:${notice.id}`,
     });
   }
-  console.log(`[deadlines.scan] checked ${opportunities.length} opportunities and ${notices.length} notices`);
+  logger.info({ opportunities: opportunities.length, notices: notices.length }, 'Deadline scan finished');
 }
 
 async function emailSend(data: JobData['email.send']) {
@@ -172,6 +211,7 @@ async function emailSend(data: JobData['email.send']) {
 export const handlers: { [N in JobName]: (data: JobData[N]) => Promise<void> } = {
   'notice.published': noticePublished,
   'complaint.updated': complaintUpdated,
+  'complaint.commented': complaintCommented,
   'booking.decided': bookingDecided,
   'opportunity.created': opportunityCreated,
   'deadlines.scan': deadlinesScan,

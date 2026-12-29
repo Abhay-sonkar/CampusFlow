@@ -18,7 +18,11 @@ export async function updateDepartment(id: string, input: UpdateDepartmentInput)
     const clash = await sameName(input.name);
     if (clash && clash.id !== id) throw new ApiError(409, 'A department with this name already exists');
   }
-  const department = await Department.findByIdAndUpdate(id, { $set: input }, { new: true, runValidators: true });
+  const department = await Department.findByIdAndUpdate(
+    id,
+    { $set: input },
+    { returnDocument: 'after', runValidators: true },
+  );
   if (!department) throw new ApiError(404, 'Department not found');
   return department;
 }

@@ -76,7 +76,7 @@ export async function listFeed(actor: Actor, query: ListNoticesQuery) {
 
   const audience = { role: viewer.role, branch: viewer.branch?.toUpperCase() ?? null, year: viewer.year ?? null };
   const { data, status } = await cached('notices', { audience, query }, 60, () =>
-    paginate(filter, { isPinned: -1, publishedAt: -1 }, query.page, query.limit)
+    paginate(filter, { isPinned: -1, publishedAt: -1 }, query.page, query.limit),
   );
   return { ...data, cache: status };
 }
@@ -102,7 +102,7 @@ export async function getNotice(actor: Actor, id: string) {
   const viewer = await getViewer(actor);
   const visible = await Notice.findOne({ _id: id, status: 'PUBLISHED', ...audienceFilter(viewer) }).populate(
     'createdBy',
-    'name role'
+    'name role',
   );
   if (!visible) throw notFound();
   return visible;
@@ -131,7 +131,11 @@ export async function updateNotice(actor: Actor, id: string, input: UpdateNotice
       if (value !== undefined) set[`audience.${key}`] = value;
     }
   }
-  const updated = await Notice.findByIdAndUpdate(notice._id, { $set: set }, { returnDocument: 'after', runValidators: true });
+  const updated = await Notice.findByIdAndUpdate(
+    notice._id,
+    { $set: set },
+    { returnDocument: 'after', runValidators: true },
+  );
   await invalidate('notices');
   return updated;
 }

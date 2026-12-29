@@ -11,7 +11,12 @@ const isDuplicateKey = (err: unknown) => (err as { code?: number })?.code === 11
 const oppNotFound = () => new ApiError(404, 'Opportunity not found');
 const appNotFound = () => new ApiError(404, 'Application not found');
 
-const paging = (total: number, page: number, limit: number) => ({ page, limit, total, pages: Math.ceil(total / limit) });
+const paging = (total: number, page: number, limit: number) => ({
+  page,
+  limit,
+  total,
+  pages: Math.ceil(total / limit),
+});
 
 // ---------- Bookmarks ----------
 
@@ -20,7 +25,6 @@ export async function addBookmark(actor: Actor, opportunityId: string) {
   const opportunity = await Opportunity.findOne({ _id: opportunityId, isActive: true }).select('_id');
   if (!opportunity) throw oppNotFound();
 
-  await Bookmark.init(); // the unique index must exist so duplicates are caught
   try {
     await Bookmark.create({ user: actor.id, opportunity: opportunity._id });
     await Opportunity.updateOne({ _id: opportunity._id }, { $inc: { bookmarkCount: 1 } });
@@ -58,14 +62,14 @@ export async function applyTo(actor: Actor, opportunityId: string, notes?: strin
   if (!isValidObjectId(opportunityId)) throw oppNotFound();
   const opportunity = await Opportunity.findOne({ _id: opportunityId, isActive: true });
   if (!opportunity) throw oppNotFound();
-  if (opportunity.deadline.getTime() <= Date.now()) throw new ApiError(409, 'The deadline for this opportunity has passed');
+  if (opportunity.deadline.getTime() <= Date.now())
+    throw new ApiError(409, 'The deadline for this opportunity has passed');
 
   const profile = await getProfile(actor);
   if (!isEligible(profile, opportunity.eligibility)) {
     throw new ApiError(403, 'You are not eligible for this opportunity (check your branch and year in your profile)');
   }
 
-  await Application.init();
   try {
     const application = await Application.create({ user: actor.id, opportunity: opportunity._id, notes });
     await Opportunity.updateOne({ _id: opportunity._id }, { $inc: { applicationCount: 1 } });
@@ -93,10 +97,11 @@ export async function listApplications(actor: Actor, query: ListApplicationsQuer
 export async function updateApplication(actor: Actor, id: string, input: { status?: string; notes?: string }) {
   if (!isValidObjectId(id)) throw appNotFound();
   // Matching on user too: you can only touch your own, anyone else's looks like "not found"
-  const application = await Application.findOneAndUpdate({ _id: id, user: actor.id }, { $set: input }, { returnDocument: 'after' }).populate(
-    'opportunity',
-    'title category organization deadline'
-  );
+  const application = await Application.findOneAndUpdate(
+    { _id: id, user: actor.id },
+    { $set: input },
+    { returnDocument: 'after' },
+  ).populate('opportunity', 'title category organization deadline');
   if (!application) throw appNotFound();
   return application;
 }

@@ -22,7 +22,10 @@ export async function create(req: Request, res: Response) {
 
 export async function assign(req: Request, res: Response) {
   const { assigneeId, note } = req.body;
-  res.json({ success: true, complaint: await complaintService.assignComplaint(actor(req), idOf(req), assigneeId, note) });
+  res.json({
+    success: true,
+    complaint: await complaintService.assignComplaint(actor(req), idOf(req), assigneeId, note),
+  });
 }
 
 export async function changeStatus(req: Request, res: Response) {

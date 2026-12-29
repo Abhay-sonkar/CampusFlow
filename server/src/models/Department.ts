@@ -12,7 +12,7 @@ const departmentSchema = new Schema<IDepartment>(
     description: { type: String, trim: true },
     isActive: { type: Boolean, default: true },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 // Unique, and case-insensitive: "IT Support" and "it support" count as the same name

@@ -21,7 +21,7 @@ export async function cached<T>(
   namespace: string,
   keyParts: unknown,
   ttlSeconds: number,
-  load: () => Promise<T>
+  load: () => Promise<T>,
 ): Promise<{ data: T; status: CacheStatus }> {
   if (!redis || !isRedisReady()) return { data: await load(), status: 'BYPASS' };
 

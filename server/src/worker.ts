@@ -1,35 +1,35 @@
 // The worker: a separate program that takes jobs out of the queue and does them.
 // Run it in its own terminal:  npm run worker
-import dns from 'dns';
+import './config/dns';
 import mongoose from 'mongoose';
 import { Worker } from 'bullmq';
 import { connectDB } from './config/db';
 import { env } from './config/env';
+import { initIndexes } from './config/indexes';
 import { QUEUE_NAME, createConnection, queue } from './config/queue';
 import { redis } from './config/redis';
 import { processJob } from './jobs/handlers';
-
-// Same workaround as server.ts: local DNS can't resolve Atlas SRV records
-dns.setServers(['8.8.8.8', '1.1.1.1']);
+import { logger } from './config/logger';
 
 async function main() {
   if (!env.REDIS_URL || !queue) {
-    console.error('REDIS_URL is not set. The worker needs Redis (without it, the API runs jobs by itself).');
+    logger.fatal('REDIS_URL is not set. The worker needs Redis (without it, the API runs jobs itself).');
     process.exit(1);
   }
   await connectDB();
+  await initIndexes();
 
   const worker = new Worker(QUEUE_NAME, (job) => processJob(job.name, job.data), {
     connection: createConnection(),
     concurrency: 5, // up to 5 jobs at the same time
   });
 
-  worker.on('ready', () => console.log('Worker ready, waiting for jobs...'));
-  worker.on('completed', (job) => console.log(`[job done]   ${job.name} #${job.id}`));
+  worker.on('ready', () => logger.info('Worker ready, waiting for jobs'));
+  worker.on('completed', (job) => logger.info({ job: job.name, jobId: job.id }, 'Job done'));
   worker.on('failed', (job, err) =>
-    console.error(`[job failed] ${job?.name} #${job?.id} (attempt ${job?.attemptsMade}/${job?.opts.attempts}): ${err.message}`)
+    logger.error({ err, job: job?.name, jobId: job?.id, attempt: job?.attemptsMade }, 'Job failed'),
   );
-  worker.on('error', (err) => console.error('[worker error]', err.message));
+  worker.on('error', (err) => logger.error({ err }, 'Worker error'));
 
   // A repeating job: BullMQ adds a "deadlines.scan" job every hour. Calling this again changes nothing.
   await queue.upsertJobScheduler('deadline-scan', { every: 60 * 60 * 1000 }, { name: 'deadlines.scan', data: {} });
@@ -41,7 +41,7 @@ async function main() {
 
   // On Ctrl+C: stop taking new jobs, let the running ones finish, then exit
   const shutdown = async (signal: string) => {
-    console.log(`${signal} received, finishing running jobs...`);
+    logger.info({ signal }, 'Shutting down, finishing running jobs');
     clearInterval(timer);
     await worker.close();
     await mongoose.disconnect();
@@ -52,6 +52,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('Worker failed to start', err);
+  logger.fatal({ err }, 'Worker failed to start');
   process.exit(1);
 });

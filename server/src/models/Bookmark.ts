@@ -10,7 +10,7 @@ const bookmarkSchema = new Schema<IBookmark>(
     user: { type: Schema.Types.ObjectId, ref: 'User', required: true },
     opportunity: { type: Schema.Types.ObjectId, ref: 'Opportunity', required: true },
   },
-  { timestamps: { createdAt: true, updatedAt: false } }
+  { timestamps: { createdAt: true, updatedAt: false } },
 );
 
 // One bookmark per person per opportunity, enforced by the database

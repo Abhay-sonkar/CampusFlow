@@ -8,7 +8,7 @@ import { env } from './config/env';
 import { redis } from './config/redis';
 import { openapiDocument } from './docs/openapi';
 import { errorHandler, notFound } from './middleware/errorHandler';
-import { rateLimit } from './middleware/rateLimit';
+import { byEmailAndIp, byUserOrIp, rateLimit } from './middleware/rateLimit';
 import { requestLogger } from './middleware/requestLogger';
 import { sanitizeInput } from './middleware/sanitize';
 import adminRoutes from './routes/admin.routes';
@@ -39,9 +39,11 @@ app.get('/api/health', (_req, res) => {
 });
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapiDocument));
 
-app.use('/api/auth/login', rateLimit({ name: 'login', limit: 10, windowSeconds: 60 }));
-app.use('/api/auth/register', rateLimit({ name: 'register', limit: 10, windowSeconds: 60 }));
-app.use('/api', rateLimit({ name: 'global', limit: 300, windowSeconds: 60 }));
+// Login: a tight limit per account+IP, and a looser one per IP against trying one password on many accounts
+app.use('/api/auth/login', rateLimit({ name: 'login', limit: 10, windowSeconds: 60, key: byEmailAndIp }));
+app.use('/api/auth/login', rateLimit({ name: 'login-ip', limit: 100, windowSeconds: 60 }));
+app.use('/api/auth/register', rateLimit({ name: 'register', limit: 40, windowSeconds: 60 }));
+app.use('/api', rateLimit({ name: 'global', limit: 300, windowSeconds: 60, key: byUserOrIp }));
 
 app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
 app.use('/api/auth', authRoutes);

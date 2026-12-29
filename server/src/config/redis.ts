@@ -1,5 +1,6 @@
 import Redis from 'ioredis';
 import { env } from './env';
+import { logger } from './logger';
 
 /*
  * One shared connection to Redis, or null when REDIS_URL is not set.
@@ -17,11 +18,11 @@ export const isRedisReady = () => redis !== null && redis.status === 'ready';
 
 if (redis) {
   let lastWarning = 0;
-  redis.on('ready', () => console.log('Redis connected'));
+  redis.on('ready', () => logger.info('Redis connected'));
   redis.on('error', (err) => {
     // Log at most once every 10 seconds so a Redis outage does not flood the terminal
     if (Date.now() - lastWarning > 10_000) {
-      console.warn('Redis problem (the app keeps working without it):', err.message);
+      logger.warn({ err }, 'Redis problem (the app keeps working without it)');
       lastWarning = Date.now();
     }
   });

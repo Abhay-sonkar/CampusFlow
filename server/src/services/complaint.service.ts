@@ -1,5 +1,5 @@
 import fs from 'fs/promises';
-import { isValidObjectId } from 'mongoose';
+import { Types, isValidObjectId } from 'mongoose';
 import path from 'path';
 import { enqueueJob } from '../jobs/enqueue';
 import { Complaint, ComplaintStatus } from '../models/Complaint';
@@ -103,7 +103,7 @@ async function moveTo(
   actor: Actor,
   complaint: { _id: unknown; status: ComplaintStatus; assignedTo?: unknown; createdBy: unknown },
   to: ComplaintStatus,
-  options: { note?: string; set?: Record<string, unknown> } = {}
+  options: { note?: string; set?: Record<string, unknown> } = {},
 ) {
   const from = complaint.status;
   const rule = RULES.find((r) => r.from === from && r.to === to);
@@ -124,7 +124,9 @@ async function moveTo(
   if (to === 'CLOSED') update.$set.closedAt = now;
   if (from === 'RESOLVED' && to === 'IN_PROGRESS') update.$unset = { resolvedAt: 1 }; // reopened
 
-  const updated = await Complaint.findOneAndUpdate({ _id: complaint._id, status: from }, update, { returnDocument: 'after' });
+  const updated = await Complaint.findOneAndUpdate({ _id: complaint._id, status: from }, update, {
+    returnDocument: 'after',
+  });
   if (!updated) throw new ApiError(409, 'This complaint was just updated by someone else. Reload and try again.');
 
   void enqueueJob('complaint.updated', { complaintId: String(complaint._id), actorId: actor.id, status: to });
@@ -161,7 +163,16 @@ export async function reopenComplaint(actor: Actor, id: string, note: string) {
 export async function addComment(actor: Actor, id: string, text: string) {
   const complaint = await loadVisible(actor, id);
   if (complaint.status === 'CLOSED') throw new ApiError(409, 'This complaint is closed');
-  await Complaint.updateOne({ _id: complaint._id }, { $push: { comments: { author: actor.id, text } } });
+  const commentId = new Types.ObjectId();
+  await Complaint.updateOne(
+    { _id: complaint._id },
+    { $push: { comments: { _id: commentId, author: actor.id, text } } },
+  );
+  void enqueueJob('complaint.commented', {
+    complaintId: String(complaint._id),
+    commentId: String(commentId),
+    actorId: actor.id,
+  });
   return getComplaint(actor, id);
 }
 

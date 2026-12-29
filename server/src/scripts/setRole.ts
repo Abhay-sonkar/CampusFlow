@@ -1,13 +1,10 @@
 // Usage (from the server folder):
 //   npx tsx src/scripts/setRole.ts staff@test.com FACULTY
 // Roles: STUDENT | FACULTY | CLUB_ADMIN | COLLEGE_ADMIN
-import dns from 'dns';
+import '../config/dns';
 import mongoose from 'mongoose';
 import { connectDB } from '../config/db';
 import { ROLES, Role, User } from '../models/User';
-
-// Same workaround as server.ts: local DNS can't resolve Atlas SRV records
-dns.setServers(['8.8.8.8', '1.1.1.1']);
 
 async function main() {
   const [email, role] = process.argv.slice(2);

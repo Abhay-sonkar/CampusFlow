@@ -1,6 +1,7 @@
 import { JobsOptions, Queue } from 'bullmq';
 import IORedis from 'ioredis';
 import { env } from './env';
+import { logger } from './logger';
 
 export const QUEUE_NAME = 'campusflow';
 
@@ -19,16 +20,18 @@ export const DEFAULT_JOB_OPTIONS: JobsOptions = {
   removeOnFail: { count: 500 },
 };
 
-// null when Redis is not configured (jobs then run inside the API process, see jobs/enqueue.ts)
-export const queue = env.REDIS_URL
-  ? new Queue(QUEUE_NAME, { connection: createConnection(), defaultJobOptions: DEFAULT_JOB_OPTIONS })
+// Both null when Redis is not configured (jobs then run inside the API process, see jobs/enqueue.ts).
+// The connection is exported because BullMQ does not close connections that were handed to it.
+export const queueConnection = env.REDIS_URL ? createConnection() : null;
+export const queue = queueConnection
+  ? new Queue(QUEUE_NAME, { connection: queueConnection, defaultJobOptions: DEFAULT_JOB_OPTIONS })
   : null;
 
 if (queue) {
   let lastWarning = 0;
   queue.on('error', (err) => {
     if (Date.now() - lastWarning > 10_000) {
-      console.warn('[queue] problem talking to Redis:', err.message);
+      logger.warn({ err }, 'Queue cannot reach Redis');
       lastWarning = Date.now();
     }
   });

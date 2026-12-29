@@ -21,7 +21,8 @@ const withDetails = (query: any) =>
     .populate('decidedBy', 'name');
 
 // Admins can open any booking; everyone else only their own (others get a plain 404)
-const ownerFilter = (actor: Actor): Record<string, any> => (actor.role === 'COLLEGE_ADMIN' ? {} : { bookedBy: actor.id });
+const ownerFilter = (actor: Actor): Record<string, any> =>
+  actor.role === 'COLLEGE_ADMIN' ? {} : { bookedBy: actor.id };
 
 export async function getBooking(actor: Actor, id: string) {
   if (!isValidObjectId(id)) throw notFound();
@@ -40,9 +41,6 @@ export async function createBooking(actor: Actor, input: CreateBookingInput) {
   const resource = await Resource.findById(input.resource);
   if (!resource) throw new ApiError(404, 'Resource not found');
   if (!resource.isActive) throw new ApiError(409, 'This resource is not available for booking');
-
-  // Make sure the unique index exists before the first write (it is built in the background at startup)
-  await Booking.init();
 
   try {
     const booking = await Booking.create({
@@ -67,7 +65,12 @@ export async function createBooking(actor: Actor, input: CreateBookingInput) {
 
 async function paginate(filter: Record<string, any>, sort: Record<string, 1 | -1>, query: ListBookingsQuery) {
   const [items, total] = await Promise.all([
-    withDetails(Booking.find(filter).sort(sort).skip((query.page - 1) * query.limit).limit(query.limit)),
+    withDetails(
+      Booking.find(filter)
+        .sort(sort)
+        .skip((query.page - 1) * query.limit)
+        .limit(query.limit),
+    ),
     Booking.countDocuments(filter),
   ]);
   return { items, pagination: { page: query.page, limit: query.limit, total, pages: Math.ceil(total / query.limit) } };
@@ -104,7 +107,7 @@ export async function approveBooking(actor: Actor, id: string) {
   const updated = await Booking.findOneAndUpdate(
     { _id: id, status: 'PENDING' },
     { $set: { status: 'APPROVED', decidedBy: actor.id, decidedAt: new Date() } },
-    { returnDocument: 'after' }
+    { returnDocument: 'after' },
   );
   if (!updated) throw new ApiError(409, 'Only a pending booking can be approved');
   void enqueueJob('booking.decided', { bookingId: id }); // tell the person who asked, in the background
@@ -117,7 +120,7 @@ export async function rejectBooking(actor: Actor, id: string, note: string) {
   const updated = await Booking.findOneAndUpdate(
     { _id: id, status: 'PENDING' },
     { $set: { status: 'REJECTED', holdsSlot: false, decisionNote: note, decidedBy: actor.id, decidedAt: new Date() } },
-    { returnDocument: 'after' }
+    { returnDocument: 'after' },
   );
   if (!updated) {
     if (!(await Booking.exists({ _id: id }))) throw notFound();
@@ -136,7 +139,7 @@ export async function cancelBooking(actor: Actor, id: string) {
   const updated = await Booking.findOneAndUpdate(
     { _id: id, status: { $in: ['PENDING', 'APPROVED'] } },
     { $set: { status: 'CANCELLED', holdsSlot: false, cancelledAt: new Date() } },
-    { returnDocument: 'after' }
+    { returnDocument: 'after' },
   );
   if (!updated) throw new ApiError(409, 'This booking can no longer be cancelled');
   return getBooking(actor, id);
@@ -151,7 +154,8 @@ export async function getAvailability(resourceId: string, from?: Date, to?: Date
   const windowStart = from ?? new Date();
   const windowEnd = to ?? new Date(windowStart.getTime() + 7 * DAY_MS);
   if (windowEnd <= windowStart) throw new ApiError(400, '"to" must be after "from"');
-  if (windowEnd.getTime() - windowStart.getTime() > 31 * DAY_MS) throw new ApiError(400, 'Choose a window of 31 days or less');
+  if (windowEnd.getTime() - windowStart.getTime() > 31 * DAY_MS)
+    throw new ApiError(400, 'Choose a window of 31 days or less');
 
   const bookings = await Booking.find({
     resource: resource._id,

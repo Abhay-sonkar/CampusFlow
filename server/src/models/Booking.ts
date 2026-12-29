@@ -33,7 +33,7 @@ const bookingSchema = new Schema<IBooking>(
     decisionNote: String,
     cancelledAt: Date,
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 /*

@@ -24,7 +24,7 @@ const notificationSchema = new Schema<INotification>(
     readAt: { type: Date, default: null },
     dedupeKey: String,
   },
-  { timestamps: { createdAt: true, updatedAt: false } }
+  { timestamps: { createdAt: true, updatedAt: false } },
 );
 
 // The inbox query: my notifications, unread first or newest first
@@ -32,7 +32,7 @@ notificationSchema.index({ user: 1, readAt: 1, createdAt: -1 });
 // "Never create the same notification twice for one person", enforced by the database
 notificationSchema.index(
   { user: 1, dedupeKey: 1 },
-  { unique: true, partialFilterExpression: { dedupeKey: { $type: 'string' } } }
+  { unique: true, partialFilterExpression: { dedupeKey: { $type: 'string' } } },
 );
 // MongoDB deletes notifications by itself after 90 days
 notificationSchema.index({ createdAt: 1 }, { expireAfterSeconds: 60 * 60 * 24 * 90 });

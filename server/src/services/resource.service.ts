@@ -43,7 +43,11 @@ export async function updateResource(id: string, input: UpdateResourceInput) {
     const clash = await sameName(input.name);
     if (clash && clash.id !== id) throw new ApiError(409, 'A resource with this name already exists');
   }
-  const resource = await Resource.findByIdAndUpdate(id, { $set: input }, { new: true, runValidators: true });
+  const resource = await Resource.findByIdAndUpdate(
+    id,
+    { $set: input },
+    { returnDocument: 'after', runValidators: true },
+  );
   if (!resource) throw notFound();
   return resource;
 }

@@ -40,7 +40,7 @@ const noticeSchema = new Schema<INotice>(
     attachmentName: String,
     createdBy: { type: Schema.Types.ObjectId, ref: 'User', required: true },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 // Indexes match the queries we run (this is what keeps the feed fast)

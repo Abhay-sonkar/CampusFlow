@@ -20,7 +20,7 @@ const applicationSchema = new Schema<IApplication>(
     notes: { type: String, trim: true },
     appliedAt: { type: Date, default: Date.now },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 applicationSchema.index({ user: 1, opportunity: 1 }, { unique: true });

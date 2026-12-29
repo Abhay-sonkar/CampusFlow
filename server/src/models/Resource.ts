@@ -21,7 +21,7 @@ const resourceSchema = new Schema<IResource>(
     description: { type: String, trim: true },
     isActive: { type: Boolean, default: true },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 resourceSchema.index({ name: 1 }, { unique: true, collation: { locale: 'en', strength: 2 } });

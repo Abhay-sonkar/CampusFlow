@@ -10,7 +10,6 @@ uploads
 
 # Not needed to run the app
 tests
-manual-tests
 jest.config.js
 tsconfig.test.json
 TESTING.md

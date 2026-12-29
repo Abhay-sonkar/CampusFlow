@@ -1,6 +1,13 @@
 import { Schema, Types, model } from 'mongoose';
 
-export const OPPORTUNITY_CATEGORIES = ['INTERNSHIP', 'HACKATHON', 'SCHOLARSHIP', 'CONTEST', 'WORKSHOP', 'EVENT'] as const;
+export const OPPORTUNITY_CATEGORIES = [
+  'INTERNSHIP',
+  'HACKATHON',
+  'SCHOLARSHIP',
+  'CONTEST',
+  'WORKSHOP',
+  'EVENT',
+] as const;
 export type OpportunityCategory = (typeof OPPORTUNITY_CATEGORIES)[number];
 
 export interface IOpportunity {
@@ -40,7 +47,7 @@ const opportunitySchema = new Schema<IOpportunity>(
     bookmarkCount: { type: Number, default: 0, min: 0 },
     applicationCount: { type: Number, default: 0, min: 0 },
   },
-  { timestamps: true }
+  { timestamps: true },
 );
 
 opportunitySchema.index({ isActive: 1, deadline: 1 });
@@ -48,7 +55,7 @@ opportunitySchema.index({ category: 1, deadline: 1 });
 opportunitySchema.index({ createdBy: 1, createdAt: -1 });
 opportunitySchema.index(
   { title: 'text', description: 'text', organization: 'text', skills: 'text' },
-  { weights: { title: 5, skills: 3, organization: 2, description: 1 } }
+  { weights: { title: 5, skills: 3, organization: 2, description: 1 } },
 );
 
 export const Opportunity = model<IOpportunity>('Opportunity', opportunitySchema);

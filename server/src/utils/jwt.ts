@@ -15,12 +15,10 @@ export const signAccessToken = (payload: TokenPayload) =>
 export const signRefreshToken = (payload: TokenPayload) =>
   jwt.sign(payload, env.JWT_REFRESH_SECRET, { expiresIn: '7d', jwtid: crypto.randomUUID() });
 
-export const verifyAccessToken = (token: string) =>
-  jwt.verify(token, env.JWT_ACCESS_SECRET) as unknown as TokenPayload;
+export const verifyAccessToken = (token: string) => jwt.verify(token, env.JWT_ACCESS_SECRET) as unknown as TokenPayload;
 
 export const verifyRefreshToken = (token: string) =>
   jwt.verify(token, env.JWT_REFRESH_SECRET) as unknown as TokenPayload;
 
 // We store only a hash of the refresh token in the database
-export const hashToken = (token: string) =>
-  crypto.createHash('sha256').update(token).digest('hex');
+export const hashToken = (token: string) => crypto.createHash('sha256').update(token).digest('hex');

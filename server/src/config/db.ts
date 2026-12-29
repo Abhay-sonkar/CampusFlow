@@ -1,7 +1,8 @@
 import mongoose from 'mongoose';
 import { env } from './env';
+import { logger } from './logger';
 
 export async function connectDB() {
   await mongoose.connect(env.MONGO_URI);
-  console.log('MongoDB connected to database:', mongoose.connection.name);
+  logger.info({ database: mongoose.connection.name }, 'MongoDB connected');
 }

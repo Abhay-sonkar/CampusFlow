@@ -38,7 +38,12 @@ export const listOpportunitiesQuery = z.object({
     .string()
     .trim()
     .min(1)
-    .transform((s) => s.split(',').map((x) => x.trim().toLowerCase()).filter(Boolean))
+    .transform((s) =>
+      s
+        .split(',')
+        .map((x) => x.trim().toLowerCase())
+        .filter(Boolean),
+    )
     .optional(), // comma separated, matches any
   closingWithin: z.coerce.number().int().min(1).max(365).optional(), // days
   eligibleForMe: z.enum(['true']).optional(),

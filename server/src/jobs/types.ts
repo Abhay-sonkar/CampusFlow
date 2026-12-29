@@ -3,6 +3,7 @@
 export interface JobData {
   'notice.published': { noticeId: string };
   'complaint.updated': { complaintId: string; actorId: string; status: string };
+  'complaint.commented': { complaintId: string; commentId: string; actorId: string };
   'booking.decided': { bookingId: string };
   'opportunity.created': { opportunityId: string };
   'deadlines.scan': Record<string, never>;

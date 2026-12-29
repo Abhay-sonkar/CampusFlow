@@ -25,7 +25,8 @@ export async function getProfile(actor: Actor): Promise<RecProfile> {
   return { branch: user.branch, year: user.year, skills: user.skills ?? [] };
 }
 
-const canManage = (actor: Actor, createdBy: unknown) => actor.role === 'COLLEGE_ADMIN' || String(createdBy) === actor.id;
+const canManage = (actor: Actor, createdBy: unknown) =>
+  actor.role === 'COLLEGE_ADMIN' || String(createdBy) === actor.id;
 
 // Cached results come back from Redis as plain objects, fresh ones are Mongoose documents
 const toPlain = (d: any) => (typeof d.toObject === 'function' ? d.toObject() : d);
@@ -65,7 +66,6 @@ const SORTS: Record<string, Record<string, 1 | -1>> = {
  * Text searches and "my postings" are not cached (too many different questions, or personal).
  */
 export async function browse(actor: Actor, query: ListOpportunitiesQuery) {
-  await Opportunity.init(); // make sure the text index exists before a $text search
   const profile = await getProfile(actor);
   const now = new Date();
 
@@ -113,7 +113,12 @@ export async function browse(actor: Actor, query: ListOpportunitiesQuery) {
 
   return {
     items: await annotate(actor, profile, result.docs),
-    pagination: { page: query.page, limit: query.limit, total: result.total, pages: Math.ceil(result.total / query.limit) },
+    pagination: {
+      page: query.page,
+      limit: query.limit,
+      total: result.total,
+      pages: Math.ceil(result.total / query.limit),
+    },
     cache: status,
   };
 }
@@ -187,7 +192,7 @@ export async function recommend(actor: Actor, limit: number) {
   ]);
   // "Interest" is learned from what the student has saved or applied to
   const engagedCategories = new Set<string>(
-    await Opportunity.distinct('category', { _id: { $in: [...bookmarkedIds, ...appliedIds] } })
+    await Opportunity.distinct('category', { _id: { $in: [...bookmarkedIds, ...appliedIds] } }),
   );
 
   const candidates = await Opportunity.find({
@@ -205,6 +210,10 @@ export async function recommend(actor: Actor, limit: number) {
     .sort((a, b) => b.score - a.score || a.doc.deadline.getTime() - b.doc.deadline.getTime())
     .slice(0, limit);
 
-  const annotated = await annotate(actor, profile, ranked.map((r) => r.doc));
+  const annotated = await annotate(
+    actor,
+    profile,
+    ranked.map((r) => r.doc),
+  );
   return ranked.map((r, i) => ({ ...annotated[i], score: r.score, reasons: r.reasons }));
 }
