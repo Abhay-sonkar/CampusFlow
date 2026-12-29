@@ -1,3 +1,5 @@
+import { registerSchema } from '../../src/validators/auth.schema';
+import { createNoticeSchema } from '../../src/validators/notice.schema';
 import { createBookingSchema } from '../../src/validators/booking.schema';
 import { createOpportunitySchema, listOpportunitiesQuery } from '../../src/validators/opportunity.schema';
 import { updateProfileSchema } from '../../src/validators/user.schema';
@@ -20,7 +22,10 @@ describe('createBookingSchema', () => {
   });
 
   it('accepts a time with an offset instead of Z', () => {
-    expect(createBookingSchema.safeParse({ ...valid, start: '2030-01-01T15:30:00+05:30', end: '2030-01-01T16:30:00+05:30' }).success).toBe(true);
+    expect(
+      createBookingSchema.safeParse({ ...valid, start: '2030-01-01T15:30:00+05:30', end: '2030-01-01T16:30:00+05:30' })
+        .success,
+    ).toBe(true);
   });
 
   it('rejects a time without a timezone', () => {
@@ -42,7 +47,11 @@ describe('createBookingSchema', () => {
   });
 
   it('rejects a booking longer than 8 hours', () => {
-    const result = createBookingSchema.safeParse({ ...valid, start: '2030-01-01T09:00:00Z', end: '2030-01-01T18:00:00Z' });
+    const result = createBookingSchema.safeParse({
+      ...valid,
+      start: '2030-01-01T09:00:00Z',
+      end: '2030-01-01T18:00:00Z',
+    });
     expect(result.success).toBe(false);
     expect(messages(result)).toContain('8 hours');
   });
@@ -118,5 +127,33 @@ describe('listOpportunitiesQuery', () => {
   it('rejects bad values', () => {
     expect(listOpportunitiesQuery.safeParse({ category: 'PARTY' }).success).toBe(false);
     expect(listOpportunitiesQuery.safeParse({ limit: '500' }).success).toBe(false);
+  });
+});
+
+describe('registerSchema', () => {
+  it('normalises branch and skills the same way the profile update does', () => {
+    const result = registerSchema.parse({
+      name: 'Asha',
+      email: 'Asha@Test.com',
+      password: 'Test@1234',
+      branch: ' cse ',
+      skills: ['React', 'react'],
+    });
+    expect(result).toMatchObject({ email: 'asha@test.com', branch: 'CSE', skills: ['react'] });
+  });
+});
+
+describe('createNoticeSchema deadline', () => {
+  const parse = (deadline: unknown) => createNoticeSchema.safeParse({ title: 'Fees', content: 'Pay', deadline });
+
+  it('accepts a future time with a timezone, or null', () => {
+    expect(parse('2099-01-01T10:00:00+05:30').success).toBe(true);
+    expect(parse(null).success).toBe(true);
+  });
+
+  it('rejects a missing timezone, a past time and a bare number', () => {
+    expect(parse('2099-01-01T10:00:00').success).toBe(false);
+    expect(parse('2020-01-01T10:00:00Z').success).toBe(false);
+    expect(parse(0).success).toBe(false);
   });
 });

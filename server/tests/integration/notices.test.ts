@@ -49,12 +49,18 @@ describe('who can write notices', () => {
     expect((await create(faculty.token, { title: 'ab', content: 'x' })).status).toBe(400);
   });
 
-  it('lets you edit your own notice but not someone else\'s; an admin may edit any', async () => {
+  it("lets you edit your own notice but not someone else's; an admin may edit any", async () => {
     const created = await create(faculty.token, { title: 'Draft by faculty one', content: 'Some content.' });
     const id = created.body.notice._id;
 
-    const strangerEdit = await api().patch(`/api/notices/${id}`).set(auth(otherFaculty.token)).send({ title: 'Hijacked title' });
-    const ownerEdit = await api().patch(`/api/notices/${id}`).set(auth(faculty.token)).send({ title: 'Edited by owner' });
+    const strangerEdit = await api()
+      .patch(`/api/notices/${id}`)
+      .set(auth(otherFaculty.token))
+      .send({ title: 'Hijacked title' });
+    const ownerEdit = await api()
+      .patch(`/api/notices/${id}`)
+      .set(auth(faculty.token))
+      .send({ title: 'Edited by owner' });
     const adminEdit = await api().patch(`/api/notices/${id}`).set(auth(admin.token)).send({ title: 'Edited by admin' });
 
     expect(strangerEdit.status).toBe(403);
@@ -81,7 +87,11 @@ describe('the personalised feed', () => {
   });
 
   it('matches the branch ignoring upper/lower case (the CSE student was registered as "cse")', async () => {
-    const created = await create(faculty.token, { title: 'Case insensitive audience', content: 'Hello.', audience: { branches: ['CSE'] } });
+    const created = await create(faculty.token, {
+      title: 'Case insensitive audience',
+      content: 'Hello.',
+      audience: { branches: ['CSE'] },
+    });
     await publish(faculty.token, created.body.notice._id);
     expect(titles(await feed(cse.token))).toContain('Case insensitive audience');
   });
@@ -104,7 +114,11 @@ describe('the personalised feed', () => {
   });
 
   it('puts pinned notices first', async () => {
-    const created = await create(admin.token, { title: 'Pinned for everyone', content: 'Top of the list.', isPinned: true });
+    const created = await create(admin.token, {
+      title: 'Pinned for everyone',
+      content: 'Top of the list.',
+      isPinned: true,
+    });
     await publish(admin.token, created.body.notice._id);
     const res = await feed(cse.token);
     expect(res.body.items[0].isPinned).toBe(true);
@@ -127,7 +141,11 @@ describe('the personalised feed', () => {
   });
 
   it('answers 404 for a notice that is not meant for you, and 401 without a login', async () => {
-    const created = await create(faculty.token, { title: 'For ECE only', content: 'Secret.', audience: { branches: ['ECE'] } });
+    const created = await create(faculty.token, {
+      title: 'For ECE only',
+      content: 'Secret.',
+      audience: { branches: ['ECE'] },
+    });
     const id = created.body.notice._id;
     await publish(faculty.token, id);
 

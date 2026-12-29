@@ -12,7 +12,8 @@ jest.mock('../../src/config/redis', () => {
   return { redis, isRedisReady: () => true };
 });
 
-import { rateLimit } from '../../src/middleware/rateLimit';
+import { byEmailAndIp, byUserOrIp, rateLimit } from '../../src/middleware/rateLimit';
+import { signAccessToken } from '../../src/utils/jwt';
 import { ApiError } from '../../src/utils/ApiError';
 
 const fakeRedis = jest.requireMock('../../src/config/redis').redis;
@@ -43,7 +44,9 @@ describe('rateLimit', () => {
     const limiter = rateLimit({ name: 'test-b', limit: 1, windowSeconds: 30 });
 
     const allowed = await call(limiter, '2.2.2.2');
-    expect(allowed.res.set).toHaveBeenCalledWith(expect.objectContaining({ 'RateLimit-Limit': '1', 'RateLimit-Remaining': '0' }));
+    expect(allowed.res.set).toHaveBeenCalledWith(
+      expect.objectContaining({ 'RateLimit-Limit': '1', 'RateLimit-Remaining': '0' }),
+    );
 
     const blocked = await call(limiter, '2.2.2.2');
     expect(blocked.res.set).toHaveBeenCalledWith('Retry-After', '30');
@@ -77,5 +80,22 @@ describe('rateLimit', () => {
     } finally {
       fakeRedis.eval = original;
     }
+  });
+});
+
+describe('rate limit keys', () => {
+  const req = (extra: object) => ({ ip: '9.9.9.9', headers: {}, ...extra }) as any;
+
+  it('counts signed-in users by account, and bad tokens by IP', () => {
+    const token = signAccessToken({ sub: 'abc', role: 'STUDENT' });
+    expect(byUserOrIp(req({ headers: { authorization: `Bearer ${token}` } }))).toBe('user:abc');
+    expect(byUserOrIp(req({ headers: { authorization: 'Bearer made-up' } }))).toBe('ip:9.9.9.9');
+  });
+
+  it('counts logins by email and IP, ignoring letter case', () => {
+    const a = byEmailAndIp(req({ body: { email: 'A@test.com ' } }));
+    expect(a).toBe(byEmailAndIp(req({ body: { email: 'a@test.com' } })));
+    expect(a).not.toBe(byEmailAndIp(req({ body: { email: 'b@test.com' } })));
+    expect(byEmailAndIp(req({ body: {} }))).toBe('ip:9.9.9.9');
   });
 });

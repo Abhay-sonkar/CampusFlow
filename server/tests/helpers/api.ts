@@ -20,7 +20,7 @@ export interface TestUser {
 export async function makeUser(
   email: string,
   role: Role = 'STUDENT',
-  profile: { name?: string; branch?: string; year?: number; skills?: string[] } = {}
+  profile: { name?: string; branch?: string; year?: number; skills?: string[] } = {},
 ): Promise<TestUser> {
   const res = await api()
     .post('/api/auth/register')

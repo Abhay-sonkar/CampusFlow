@@ -23,7 +23,7 @@ describe('scoreOpportunity: the points', () => {
       cseStudent,
       opp({ skills: ['react', 'node'], eligibility: { branches: ['CSE'], years: [3, 4] }, deadline: inDays(5) }),
       none,
-      now
+      now,
     );
     expect(result.score).toBe(75);
     expect(result.relevant).toBe(true);
@@ -34,7 +34,7 @@ describe('scoreOpportunity: the points', () => {
       cseStudent,
       opp({ skills: ['react', 'node'], eligibility: { branches: ['CSE'], years: [3] }, deadline: inDays(5) }),
       none,
-      now
+      now,
     );
     expect(reasons).toEqual([
       'Matches your skills: react, node',
@@ -52,9 +52,14 @@ describe('scoreOpportunity: the points', () => {
     const ece: RecProfile = { branch: 'ECE', year: 2, skills: ['embedded', 'c'] };
     const result = scoreOpportunity(
       ece,
-      opp({ category: 'HACKATHON', skills: ['embedded', 'c'], eligibility: { branches: ['ECE', 'EEE'], years: [] }, deadline: inDays(20) }),
+      opp({
+        category: 'HACKATHON',
+        skills: ['embedded', 'c'],
+        eligibility: { branches: ['ECE', 'EEE'], years: [] },
+        deadline: inDays(20),
+      }),
       none,
-      now
+      now,
     );
     expect(result.score).toBe(55);
   });
@@ -76,7 +81,8 @@ describe('scoreOpportunity: the points', () => {
 
   it('gives +10 within 7 days, +5 within 14 days, nothing after that', () => {
     const profile: RecProfile = { skills: ['x'] };
-    const score = (days: number) => scoreOpportunity(profile, opp({ skills: ['x'], deadline: inDays(days) }), none, now).score - 20;
+    const score = (days: number) =>
+      scoreOpportunity(profile, opp({ skills: ['x'], deadline: inDays(days) }), none, now).score - 20;
     expect(score(1)).toBe(10);
     expect(score(7)).toBe(10);
     expect(score(10)).toBe(5);

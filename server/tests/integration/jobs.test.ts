@@ -33,7 +33,8 @@ beforeAll(async () => {
 });
 afterAll(stopTestDb);
 
-const recipients = async (dedupeKey: string) => (await Notification.find({ dedupeKey })).map((n) => String(n.user)).sort();
+const recipients = async (dedupeKey: string) =>
+  (await Notification.find({ dedupeKey })).map((n) => String(n.user)).sort();
 const emailJobs = () => enqueueMock.mock.calls.filter((call) => call[0] === 'email.send');
 
 describe('job: notice.published', () => {
@@ -104,13 +105,18 @@ describe('job: complaint.updated', () => {
       expect.arrayContaining([
         [cse1.id, 'Your complaint was assigned: Wi-Fi down in lab 3'],
         [author.id, 'New complaint assigned to you: Wi-Fi down in lab 3'],
-      ])
+      ]),
     );
     expect(mine).toHaveLength(2); // the admin who did it is not told
   });
 
   it('does not tell people about their own action, and emails the student when resolved', async () => {
-    const c = await complaint('RESOLVED', [step(null, 'OPEN', cse1.id), step('OPEN', 'ASSIGNED', admin.id), step('ASSIGNED', 'IN_PROGRESS', author.id), step('IN_PROGRESS', 'RESOLVED', author.id)]);
+    const c = await complaint('RESOLVED', [
+      step(null, 'OPEN', cse1.id),
+      step('OPEN', 'ASSIGNED', admin.id),
+      step('ASSIGNED', 'IN_PROGRESS', author.id),
+      step('IN_PROGRESS', 'RESOLVED', author.id),
+    ]);
     enqueueMock.mockClear();
     await processJob('complaint.updated', { complaintId: c.id, actorId: author.id, status: 'RESOLVED' });
 
@@ -123,11 +129,11 @@ describe('job: booking.decided', () => {
   const decidedBooking = async (status: string, extra: object = {}) => {
     // Inserted without the Resource model on purpose: the worker does not load the API, so the handler
     // has to register every model it needs itself. If it did not, populate() would fail here.
-const { insertedId } = await mongoose.connection.collection('resources').insertOne({
-  name: `Lab Regression ${Date.now()}-${Math.random()}`,
-  type: 'LAB',
-  isActive: true,
-});
+    const { insertedId } = await mongoose.connection.collection('resources').insertOne({
+      name: `Lab Regression ${Date.now()}-${Math.random()}`,
+      type: 'LAB',
+      isActive: true,
+    });
     const start = new Date(Date.UTC(2031, 0, 5, 10));
     const end = new Date(Date.UTC(2031, 0, 5, 11));
     return Booking.create({
@@ -190,7 +196,15 @@ describe('job: opportunity.created', () => {
 
 describe('job: deadlines.scan', () => {
   const opportunity = (title: string, deadline: Date, extra: object = {}) =>
-    Opportunity.create({ title, description: 'A posting with a deadline.', category: 'CONTEST', organization: 'Acme', deadline, createdBy: author.id, ...extra });
+    Opportunity.create({
+      title,
+      description: 'A posting with a deadline.',
+      category: 'CONTEST',
+      organization: 'Acme',
+      deadline,
+      createdBy: author.id,
+      ...extra,
+    });
   const reminders = (title: string) => Notification.find({ title: `Closing within 24 hours: ${title}` });
 
   it('reminds people who saved a posting but have not applied, once', async () => {
@@ -277,5 +291,24 @@ describe('the notification inbox (API)', () => {
   it('needs a login, and rejects a malformed id', async () => {
     expect((await api().get('/api/notifications')).status).toBe(401);
     expect((await api().post('/api/notifications/not-an-id/read').set(auth(cse1.token))).status).toBe(404);
+  });
+});
+
+describe('job: complaint.commented', () => {
+  it('tells the other participant, not the author, and only once', async () => {
+    const commentId = new mongoose.Types.ObjectId();
+    const c = await Complaint.create({
+      title: 'Projector broken',
+      description: 'The projector in room 12 will not start.',
+      department: new mongoose.Types.ObjectId(),
+      createdBy: cse1.id,
+      assignedTo: author.id,
+      comments: [{ _id: commentId, author: author.id, text: 'Which room exactly?' }],
+    });
+    const data = { complaintId: c.id, commentId: String(commentId), actorId: author.id };
+    await processJob('complaint.commented', data);
+    await processJob('complaint.commented', data);
+
+    expect(await recipients(`complaint:${c.id}:comment:${commentId}`)).toEqual([cse1.id]);
   });
 });

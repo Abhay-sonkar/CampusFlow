@@ -52,9 +52,16 @@ describe('filing a complaint', () => {
   });
 
   it('rejects an unknown department (400) and invalid input (400)', async () => {
-    const unknown = await api().post('/api/complaints').set(auth(student.token)).send({ title: 'Broken fan', description: 'The fan in room 4 is broken.', department: '000000000000000000000000' });
+    const unknown = await api().post('/api/complaints').set(auth(student.token)).send({
+      title: 'Broken fan',
+      description: 'The fan in room 4 is broken.',
+      department: '000000000000000000000000',
+    });
     expect(unknown.status).toBe(400);
-    const invalid = await api().post('/api/complaints').set(auth(student.token)).send({ title: 'x', description: 'short', department });
+    const invalid = await api()
+      .post('/api/complaints')
+      .set(auth(student.token))
+      .send({ title: 'x', description: 'short', department });
     expect(invalid.status).toBe(400);
   });
 });
@@ -97,7 +104,11 @@ describe('assigning', () => {
     const id = await file();
     enqueueMock.mockClear();
     await assign(id);
-    expect(enqueueMock).toHaveBeenCalledWith('complaint.updated', { complaintId: id, actorId: admin.id, status: 'ASSIGNED' });
+    expect(enqueueMock).toHaveBeenCalledWith('complaint.updated', {
+      complaintId: id,
+      actorId: admin.id,
+      status: 'ASSIGNED',
+    });
   });
 });
 
@@ -134,7 +145,10 @@ describe('the workflow rules', () => {
     await setStatus(id, 'RESOLVED', staff.token);
 
     expect((await api().post(`/api/complaints/${id}/reopen`).set(auth(student.token)).send({})).status).toBe(400);
-    const reopened = await api().post(`/api/complaints/${id}/reopen`).set(auth(student.token)).send({ note: 'Still no Wi-Fi in the back row' });
+    const reopened = await api()
+      .post(`/api/complaints/${id}/reopen`)
+      .set(auth(student.token))
+      .send({ note: 'Still no Wi-Fi in the back row' });
     expect(reopened.body.complaint.status).toBe('IN_PROGRESS');
 
     await setStatus(id, 'RESOLVED', staff.token);
@@ -156,7 +170,10 @@ describe('the workflow rules', () => {
   it('lets only one of two simultaneous changes win (no silent overwrite)', async () => {
     const id = await file();
     await assign(id);
-    const [a, b] = await Promise.all([setStatus(id, 'IN_PROGRESS', staff.token), setStatus(id, 'IN_PROGRESS', admin.token)]);
+    const [a, b] = await Promise.all([
+      setStatus(id, 'IN_PROGRESS', staff.token),
+      setStatus(id, 'IN_PROGRESS', admin.token),
+    ]);
     expect([a.status, b.status].sort()).toEqual([200, 409]);
   });
 });
@@ -166,7 +183,8 @@ describe('comments and evidence', () => {
     const id = await file();
     await assign(id);
 
-    const comment = (token: string) => api().post(`/api/complaints/${id}/comments`).set(auth(token)).send({ text: 'Any news on this?' });
+    const comment = (token: string) =>
+      api().post(`/api/complaints/${id}/comments`).set(auth(token)).send({ text: 'Any news on this?' });
     expect((await comment(student.token)).status).toBe(201);
     expect((await comment(staff.token)).status).toBe(201);
     expect((await comment(otherStudent.token)).status).toBe(404);
@@ -180,7 +198,10 @@ describe('comments and evidence', () => {
   it('accepts a picture as evidence and refuses other file types', async () => {
     const id = await file();
     const upload = (content: Buffer, filename: string, contentType: string) =>
-      api().post(`/api/complaints/${id}/evidence`).set(auth(student.token)).attach('files', content, { filename, contentType });
+      api()
+        .post(`/api/complaints/${id}/evidence`)
+        .set(auth(student.token))
+        .attach('files', content, { filename, contentType });
 
     const png = await upload(Buffer.from('not really a picture, but sent as one'), 'proof.png', 'image/png');
     expect(png.status).toBe(200);

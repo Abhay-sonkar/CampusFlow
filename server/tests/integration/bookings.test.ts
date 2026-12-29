@@ -25,7 +25,10 @@ afterAll(stopTestDb);
 let counter = 0;
 // Every test gets its own resource, so tests cannot affect each other
 async function newResource(extra: object = {}) {
-  const res = await api().post('/api/resources').set(auth(admin.token)).send({ name: `Lab ${++counter}`, type: 'LAB', ...extra });
+  const res = await api()
+    .post('/api/resources')
+    .set(auth(admin.token))
+    .send({ name: `Lab ${++counter}`, type: 'LAB', ...extra });
   return res.body.resource._id as string;
 }
 const book = (token: string, resource: string, start: string, end: string, purpose = 'Project work') =>
@@ -33,11 +36,18 @@ const book = (token: string, resource: string, start: string, end: string, purpo
 
 describe('resources', () => {
   it('can only be created by an admin, with a unique name and a valid type', async () => {
-    expect((await api().post('/api/resources').set(auth(alice.token)).send({ name: 'Student lab', type: 'LAB' })).status).toBe(403);
-    expect((await api().post('/api/resources').set(auth(admin.token)).send({ name: 'Odd room', type: 'SPACESHIP' })).status).toBe(400);
+    expect(
+      (await api().post('/api/resources').set(auth(alice.token)).send({ name: 'Student lab', type: 'LAB' })).status,
+    ).toBe(403);
+    expect(
+      (await api().post('/api/resources').set(auth(admin.token)).send({ name: 'Odd room', type: 'SPACESHIP' })).status,
+    ).toBe(400);
 
     await api().post('/api/resources').set(auth(admin.token)).send({ name: 'Seminar Hall A', type: 'SEMINAR_HALL' });
-    const duplicate = await api().post('/api/resources').set(auth(admin.token)).send({ name: 'seminar hall a', type: 'SEMINAR_HALL' });
+    const duplicate = await api()
+      .post('/api/resources')
+      .set(auth(admin.token))
+      .send({ name: 'seminar hall a', type: 'SEMINAR_HALL' });
     expect(duplicate.status).toBe(409);
   });
 
@@ -82,7 +92,9 @@ describe('booking rules', () => {
 
   it('answers 404 for an unknown resource and 401 without a login', async () => {
     expect((await book(alice.token, '000000000000000000000000', isoIn(3, 10), isoIn(3, 11))).status).toBe(404);
-    const noLogin = await api().post('/api/bookings').send({ resource: '000000000000000000000000', start: isoIn(3, 10), end: isoIn(3, 11), purpose: 'x' });
+    const noLogin = await api()
+      .post('/api/bookings')
+      .send({ resource: '000000000000000000000000', start: isoIn(3, 10), end: isoIn(3, 11), purpose: 'x' });
     expect(noLogin.status).toBe(401);
   });
 });
@@ -115,7 +127,10 @@ describe('preventing double bookings', () => {
   it('frees the time when a booking is rejected', async () => {
     const rid = await newResource();
     const first = await book(alice.token, rid, isoIn(3, 10), isoIn(3, 11));
-    await api().post(`/api/bookings/${first.body.booking._id}/reject`).set(auth(admin.token)).send({ note: 'Needed for an exam' });
+    await api()
+      .post(`/api/bookings/${first.body.booking._id}/reject`)
+      .set(auth(admin.token))
+      .send({ note: 'Needed for an exam' });
     expect((await book(bob.token, rid, isoIn(3, 10), isoIn(3, 11))).status).toBe(201);
   });
 
@@ -133,7 +148,7 @@ describe('concurrency: many people pressing "book" at the same instant', () => {
   it('lets exactly one of 10 identical simultaneous requests win', async () => {
     const rid = await newResource();
     const responses = await Promise.all(
-      Array.from({ length: 10 }, (_, i) => book(people()[i % 4].token, rid, isoIn(4, 10), isoIn(4, 11)))
+      Array.from({ length: 10 }, (_, i) => book(people()[i % 4].token, rid, isoIn(4, 10), isoIn(4, 11))),
     );
     const statuses = responses.map((r) => r.status);
     expect(statuses.filter((s) => s === 201)).toHaveLength(1);
@@ -144,11 +159,13 @@ describe('concurrency: many people pressing "book" at the same instant', () => {
   it('lets exactly one of 8 partly overlapping simultaneous requests win', async () => {
     const rid = await newResource();
     const responses = await Promise.all(
-      Array.from({ length: 8 }, (_, i) =>
-        i % 2 === 0
-          ? book(people()[i % 4].token, rid, isoIn(5, 10), isoIn(5, 11)) // 10:00-11:00
-          : book(people()[i % 4].token, rid, isoIn(5, 10, 30), isoIn(5, 11, 30)) // 10:30-11:30
-      )
+      Array.from(
+        { length: 8 },
+        (_, i) =>
+          i % 2 === 0
+            ? book(people()[i % 4].token, rid, isoIn(5, 10), isoIn(5, 11)) // 10:00-11:00
+            : book(people()[i % 4].token, rid, isoIn(5, 10, 30), isoIn(5, 11, 30)), // 10:30-11:30
+      ),
     );
     const statuses = responses.map((r) => r.status);
     expect(statuses.filter((s) => s === 201)).toHaveLength(1);
@@ -170,7 +187,9 @@ describe('approving, rejecting and cancelling', () => {
     expect(approved.body.booking.status).toBe('APPROVED');
 
     expect((await api().post(`/api/bookings/${id}/approve`).set(auth(admin.token))).status).toBe(409); // twice
-    expect((await api().post(`/api/bookings/${id}/reject`).set(auth(admin.token)).send({ note: 'Too late now' })).status).toBe(409);
+    expect(
+      (await api().post(`/api/bookings/${id}/reject`).set(auth(admin.token)).send({ note: 'Too late now' })).status,
+    ).toBe(409);
   });
 
   it('needs a reason to reject', async () => {
@@ -179,7 +198,10 @@ describe('approving, rejecting and cancelling', () => {
     const id = created.body.booking._id;
 
     expect((await api().post(`/api/bookings/${id}/reject`).set(auth(admin.token)).send({})).status).toBe(400);
-    const rejected = await api().post(`/api/bookings/${id}/reject`).set(auth(admin.token)).send({ note: 'Lab is closed' });
+    const rejected = await api()
+      .post(`/api/bookings/${id}/reject`)
+      .set(auth(admin.token))
+      .send({ note: 'Lab is closed' });
     expect(rejected.body.booking).toMatchObject({ status: 'REJECTED', decisionNote: 'Lab is closed' });
   });
 
@@ -189,7 +211,9 @@ describe('approving, rejecting and cancelling', () => {
     const id = created.body.booking._id;
 
     expect((await api().post(`/api/bookings/${id}/cancel`).set(auth(bob.token))).status).toBe(404);
-    expect((await api().post(`/api/bookings/${id}/cancel`).set(auth(alice.token))).body.booking.status).toBe('CANCELLED');
+    expect((await api().post(`/api/bookings/${id}/cancel`).set(auth(alice.token))).body.booking.status).toBe(
+      'CANCELLED',
+    );
     expect((await api().post(`/api/bookings/${id}/cancel`).set(auth(alice.token))).status).toBe(409);
   });
 
@@ -222,13 +246,19 @@ describe('history and availability', () => {
     const rid = await newResource();
     await book(alice.token, rid, isoIn(3, 10), isoIn(3, 11), 'A private purpose');
 
-    const taken = await api().get(`/api/resources/${rid}/availability`).query({ from: isoIn(3, 0), to: isoIn(4, 0) }).set(auth(bob.token));
+    const taken = await api()
+      .get(`/api/resources/${rid}/availability`)
+      .query({ from: isoIn(3, 0), to: isoIn(4, 0) })
+      .set(auth(bob.token));
     expect(taken.body.isFree).toBe(false);
     expect(taken.body.bookings).toHaveLength(1);
     expect(taken.body.bookings[0]).not.toHaveProperty('purpose');
     expect(taken.body.bookings[0]).not.toHaveProperty('bookedBy');
 
-    const free = await api().get(`/api/resources/${rid}/availability`).query({ from: isoIn(3, 13), to: isoIn(3, 14) }).set(auth(bob.token));
+    const free = await api()
+      .get(`/api/resources/${rid}/availability`)
+      .query({ from: isoIn(3, 13), to: isoIn(3, 14) })
+      .set(auth(bob.token));
     expect(free.body.isFree).toBe(true);
   });
 });

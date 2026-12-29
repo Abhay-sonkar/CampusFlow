@@ -30,7 +30,8 @@ const body = (overrides: object = {}) => ({
   deadline: isoIn(10, 12),
   ...overrides,
 });
-const post = (token: string, overrides: object = {}) => api().post('/api/opportunities').set(auth(token)).send(body(overrides));
+const post = (token: string, overrides: object = {}) =>
+  api().post('/api/opportunities').set(auth(token)).send(body(overrides));
 const idOf = (res: { body: { opportunity: { _id: string } } }) => res.body.opportunity._id;
 const detail = (token: string, id: string) => api().get(`/api/opportunities/${id}`).set(auth(token));
 const browse = (token: string, query: string) => api().get(`/api/opportunities?${query}`).set(auth(token));
@@ -54,13 +55,26 @@ describe('posting opportunities', () => {
     expect(res.body.opportunity.skills).toEqual(['react']);
   });
 
-  it('lets you edit your own posting, not someone else\'s (an admin may edit any)', async () => {
+  it("lets you edit your own posting, not someone else's (an admin may edit any)", async () => {
     const mine = idOf(await post(staff.token));
     const theirs = idOf(await post(admin.token));
-    expect((await api().patch(`/api/opportunities/${mine}`).set(auth(staff.token)).send({ title: 'Edited title' })).status).toBe(200);
-    expect((await api().patch(`/api/opportunities/${theirs}`).set(auth(staff.token)).send({ title: 'Hijacked' })).status).toBe(403);
-    expect((await api().patch(`/api/opportunities/${mine}`).set(auth(admin.token)).send({ location: 'Remote' })).status).toBe(200);
-    expect((await api().patch(`/api/opportunities/${mine}`).set(auth(staff.token)).send({ deadline: isoIn(-1, 12) })).status).toBe(400);
+    expect(
+      (await api().patch(`/api/opportunities/${mine}`).set(auth(staff.token)).send({ title: 'Edited title' })).status,
+    ).toBe(200);
+    expect(
+      (await api().patch(`/api/opportunities/${theirs}`).set(auth(staff.token)).send({ title: 'Hijacked' })).status,
+    ).toBe(403);
+    expect(
+      (await api().patch(`/api/opportunities/${mine}`).set(auth(admin.token)).send({ location: 'Remote' })).status,
+    ).toBe(200);
+    expect(
+      (
+        await api()
+          .patch(`/api/opportunities/${mine}`)
+          .set(auth(staff.token))
+          .send({ deadline: isoIn(-1, 12) })
+      ).status,
+    ).toBe(400);
   });
 
   it('deletes the bookmarks and applications along with the posting', async () => {
@@ -83,12 +97,38 @@ describe('browsing and filtering', () => {
 
   // Six postings that share one search word ("zzbrowse"), so the filters below only look at these
   beforeAll(async () => {
-    internship = idOf(await post(staff.token, { title: 'zzbrowse React Internship', category: 'INTERNSHIP', skills: ['react', 'node'], eligibility: { branches: ['CSE'], years: [3, 4] }, deadline: isoIn(5, 12) }));
-    await post(admin.token, { title: 'zzbrowse Embedded Hackathon', category: 'HACKATHON', skills: ['embedded', 'c'], eligibility: { branches: ['ECE', 'EEE'] }, deadline: isoIn(20, 12) });
+    internship = idOf(
+      await post(staff.token, {
+        title: 'zzbrowse React Internship',
+        category: 'INTERNSHIP',
+        skills: ['react', 'node'],
+        eligibility: { branches: ['CSE'], years: [3, 4] },
+        deadline: isoIn(5, 12),
+      }),
+    );
+    await post(admin.token, {
+      title: 'zzbrowse Embedded Hackathon',
+      category: 'HACKATHON',
+      skills: ['embedded', 'c'],
+      eligibility: { branches: ['ECE', 'EEE'] },
+      deadline: isoIn(20, 12),
+    });
     await post(admin.token, { title: 'zzbrowse Open Scholarship', category: 'SCHOLARSHIP', deadline: isoIn(30, 12) });
-    await post(admin.token, { title: 'zzbrowse First Year Workshop', category: 'WORKSHOP', eligibility: { years: [1] }, deadline: isoIn(10, 12) });
-    await post(admin.token, { title: 'zzbrowse Node Contest', category: 'CONTEST', skills: ['node'], deadline: isoIn(3, 12) });
-    hidden = idOf(await post(staff.token, { title: 'zzbrowse Open Internship', category: 'INTERNSHIP', deadline: isoIn(25, 12) }));
+    await post(admin.token, {
+      title: 'zzbrowse First Year Workshop',
+      category: 'WORKSHOP',
+      eligibility: { years: [1] },
+      deadline: isoIn(10, 12),
+    });
+    await post(admin.token, {
+      title: 'zzbrowse Node Contest',
+      category: 'CONTEST',
+      skills: ['node'],
+      deadline: isoIn(3, 12),
+    });
+    hidden = idOf(
+      await post(staff.token, { title: 'zzbrowse Open Internship', category: 'INTERNSHIP', deadline: isoIn(25, 12) }),
+    );
   });
 
   it('lists everything, soonest deadline first', async () => {
@@ -177,7 +217,10 @@ describe('bookmarks', () => {
 
     await add();
     await add();
-    expect((await detail(cse.token, id)).body.opportunity).toMatchObject({ bookmarkCount: 1, viewer: { bookmarked: true } });
+    expect((await detail(cse.token, id)).body.opportunity).toMatchObject({
+      bookmarkCount: 1,
+      viewer: { bookmarked: true },
+    });
 
     const listed = await api().get('/api/opportunities/bookmarks').set(auth(cse.token));
     expect(listed.body.items.map((b: { opportunity: { _id: string } }) => b.opportunity._id)).toContain(id);
@@ -189,7 +232,9 @@ describe('bookmarks', () => {
   });
 
   it('answers 404 for an unknown posting', async () => {
-    expect((await api().post('/api/opportunities/000000000000000000000000/bookmark').set(auth(cse.token))).status).toBe(404);
+    expect((await api().post('/api/opportunities/000000000000000000000000/bookmark').set(auth(cse.token))).status).toBe(
+      404,
+    );
   });
 });
 
@@ -199,8 +244,13 @@ describe('the application tracker', () => {
     const first = await api().post(`/api/opportunities/${id}/apply`).set(auth(cse.token));
     expect(first.status).toBe(201);
     expect(first.body.application.status).toBe('APPLIED');
-    expect((await api().post(`/api/opportunities/${id}/apply`).set(auth(cse.token)).send({ notes: 'Again' })).status).toBe(409);
-    expect((await detail(cse.token, id)).body.opportunity).toMatchObject({ applicationCount: 1, viewer: { applicationStatus: 'APPLIED' } });
+    expect(
+      (await api().post(`/api/opportunities/${id}/apply`).set(auth(cse.token)).send({ notes: 'Again' })).status,
+    ).toBe(409);
+    expect((await detail(cse.token, id)).body.opportunity).toMatchObject({
+      applicationCount: 1,
+      viewer: { applicationStatus: 'APPLIED' },
+    });
   });
 
   it('refuses a student who is not eligible (403)', async () => {
@@ -213,10 +263,17 @@ describe('the application tracker', () => {
     const applied = await api().post(`/api/opportunities/${id}/apply`).set(auth(cse.token));
     const appId = applied.body.application._id;
 
-    const updated = await api().patch(`/api/applications/${appId}`).set(auth(cse.token)).send({ status: 'SHORTLISTED', notes: 'Interview on Friday' });
+    const updated = await api()
+      .patch(`/api/applications/${appId}`)
+      .set(auth(cse.token))
+      .send({ status: 'SHORTLISTED', notes: 'Interview on Friday' });
     expect(updated.body.application.status).toBe('SHORTLISTED');
-    expect((await api().patch(`/api/applications/${appId}`).set(auth(cse.token)).send({ status: 'WON' })).status).toBe(400);
-    expect((await api().patch(`/api/applications/${appId}`).set(auth(ece.token)).send({ status: 'REJECTED' })).status).toBe(404);
+    expect((await api().patch(`/api/applications/${appId}`).set(auth(cse.token)).send({ status: 'WON' })).status).toBe(
+      400,
+    );
+    expect(
+      (await api().patch(`/api/applications/${appId}`).set(auth(ece.token)).send({ status: 'REJECTED' })).status,
+    ).toBe(404);
 
     const shortlisted = await api().get('/api/applications?status=SHORTLISTED').set(auth(cse.token));
     expect(shortlisted.body.items.map((a: { _id: string }) => a._id)).toContain(appId);
@@ -227,15 +284,40 @@ describe('the application tracker', () => {
 });
 
 describe('recommendations', () => {
-  const marked = (res: { body: { items: { title: string }[] } }) => res.body.items.filter((o) => o.title.includes('zzrec'));
+  const marked = (res: { body: { items: { title: string }[] } }) =>
+    res.body.items.filter((o) => o.title.includes('zzrec'));
   let react: string;
 
   beforeAll(async () => {
-    react = idOf(await post(staff.token, { title: 'zzrec React Internship', category: 'INTERNSHIP', skills: ['react', 'node'], eligibility: { branches: ['CSE'], years: [3, 4] }, deadline: isoIn(5, 12) }));
-    await post(admin.token, { title: 'zzrec Node Contest', category: 'CONTEST', skills: ['node'], deadline: isoIn(3, 12) });
+    react = idOf(
+      await post(staff.token, {
+        title: 'zzrec React Internship',
+        category: 'INTERNSHIP',
+        skills: ['react', 'node'],
+        eligibility: { branches: ['CSE'], years: [3, 4] },
+        deadline: isoIn(5, 12),
+      }),
+    );
+    await post(admin.token, {
+      title: 'zzrec Node Contest',
+      category: 'CONTEST',
+      skills: ['node'],
+      deadline: isoIn(3, 12),
+    });
     await post(admin.token, { title: 'zzrec Open Scholarship', category: 'SCHOLARSHIP', deadline: isoIn(30, 12) });
-    await post(admin.token, { title: 'zzrec First Year Workshop', category: 'WORKSHOP', eligibility: { years: [1] }, deadline: isoIn(10, 12) });
-    await post(admin.token, { title: 'zzrec Embedded Hackathon', category: 'HACKATHON', skills: ['embedded', 'c'], eligibility: { branches: ['ECE', 'EEE'] }, deadline: isoIn(20, 12) });
+    await post(admin.token, {
+      title: 'zzrec First Year Workshop',
+      category: 'WORKSHOP',
+      eligibility: { years: [1] },
+      deadline: isoIn(10, 12),
+    });
+    await post(admin.token, {
+      title: 'zzrec Embedded Hackathon',
+      category: 'HACKATHON',
+      skills: ['embedded', 'c'],
+      eligibility: { branches: ['ECE', 'EEE'] },
+      deadline: isoIn(20, 12),
+    });
     await post(staff.token, { title: 'zzrec Open Internship', category: 'INTERNSHIP', deadline: isoIn(25, 12) });
   });
 
@@ -249,7 +331,9 @@ describe('recommendations', () => {
   });
 
   it('never recommends what the student is not eligible for, or has nothing to do with them', async () => {
-    const titles = marked(await api().get('/api/opportunities/recommended?limit=20').set(auth(cse.token))).map((o) => o.title);
+    const titles = marked(await api().get('/api/opportunities/recommended?limit=20').set(auth(cse.token))).map(
+      (o) => o.title,
+    );
     expect(titles).not.toContain('zzrec Embedded Hackathon'); // wrong branch
     expect(titles).not.toContain('zzrec First Year Workshop'); // wrong year
     expect(titles).not.toContain('zzrec Open Scholarship'); // open to all, but nothing links it to this student

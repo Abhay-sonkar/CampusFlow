@@ -147,7 +147,10 @@ describe('refresh tokens', () => {
 describe('profile updates', () => {
   it('cleans up branch and skills', async () => {
     const user = await makeUser('profile@test.com');
-    const res = await api().patch('/api/users/me').set(auth(user.token)).send({ branch: 'cse', year: 2, skills: ['React', 'react', 'Node'] });
+    const res = await api()
+      .patch('/api/users/me')
+      .set(auth(user.token))
+      .send({ branch: 'cse', year: 2, skills: ['React', 'react', 'Node'] });
     expect(res.status).toBe(200);
     expect(res.body.user).toMatchObject({ branch: 'CSE', year: 2, skills: ['react', 'node'] });
   });

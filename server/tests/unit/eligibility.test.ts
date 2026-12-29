@@ -36,7 +36,10 @@ describe('isEligible', () => {
 
 describe('the matching database clauses', () => {
   it('branchMatch accepts "open to all" or this branch (upper-cased)', () => {
-    expect(branchMatch('cse').$or).toEqual([{ 'eligibility.branches': { $size: 0 } }, { 'eligibility.branches': 'CSE' }]);
+    expect(branchMatch('cse').$or).toEqual([
+      { 'eligibility.branches': { $size: 0 } },
+      { 'eligibility.branches': 'CSE' },
+    ]);
   });
 
   it('without a branch only "open to all" matches', () => {
