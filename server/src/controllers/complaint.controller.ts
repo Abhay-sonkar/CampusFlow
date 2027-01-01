@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import * as complaintService from '../services/complaint.service';
 import { ApiError } from '../utils/ApiError';
 import { listComplaintsQuery } from '../validators/complaint.schema';
@@ -46,15 +46,13 @@ export async function comment(req: Request, res: Response) {
   res.status(201).json({ success: true, complaint });
 }
 
+export async function checkEvidenceAccess(req: Request, _res: Response, next: NextFunction) {
+  await complaintService.assertCanAddEvidence(actor(req), idOf(req));
+  next();
+}
+
 export async function uploadEvidence(req: Request, res: Response) {
-  const files = (req.files as { filename: string; originalname: string }[] | undefined) ?? [];
+  const files = (req.files as Express.Multer.File[] | undefined) ?? [];
   if (files.length === 0) throw new ApiError(400, 'Attach at least one file in the "files" field');
-  try {
-    const complaint = await complaintService.addEvidence(actor(req), idOf(req), files);
-    res.json({ success: true, complaint });
-  } catch (err) {
-    // The files already hit the disk; remove them if the request was refused
-    await Promise.all(files.map((f) => complaintService.removeFile(`/uploads/complaints/${f.filename}`)));
-    throw err;
-  }
+  res.json({ success: true, complaint: await complaintService.addEvidence(actor(req), idOf(req), files) });
 }

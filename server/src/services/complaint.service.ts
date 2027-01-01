@@ -1,10 +1,9 @@
-import fs from 'fs/promises';
 import { Types, isValidObjectId } from 'mongoose';
-import path from 'path';
 import { enqueueJob } from '../jobs/enqueue';
 import { Complaint, ComplaintStatus } from '../models/Complaint';
 import { Department } from '../models/Department';
 import { Role, User } from '../models/User';
+import { saveFiles } from '../middleware/upload';
 import { ApiError } from '../utils/ApiError';
 import { CreateComplaintInput, ListComplaintsQuery } from '../validators/complaint.schema';
 
@@ -129,7 +128,14 @@ async function moveTo(
   });
   if (!updated) throw new ApiError(409, 'This complaint was just updated by someone else. Reload and try again.');
 
-  void enqueueJob('complaint.updated', { complaintId: String(complaint._id), actorId: actor.id, status: to });
+  void enqueueJob('complaint.updated', {
+    complaintId: String(complaint._id),
+    actorId: actor.id,
+    status: to,
+    step: updated.history.length,
+    note: options.note,
+    assigneeId: updated.assignedTo ? String(updated.assignedTo) : null,
+  });
 }
 
 export async function assignComplaint(actor: Actor, id: string, assigneeId: string, note?: string) {
@@ -176,21 +182,25 @@ export async function addComment(actor: Actor, id: string, text: string) {
   return getComplaint(actor, id);
 }
 
-export async function removeFile(urlPath: string) {
-  try {
-    await fs.unlink(path.join(process.cwd(), urlPath));
-  } catch {
-    // Already gone: nothing to clean up
-  }
-}
-
-export async function addEvidence(actor: Actor, id: string, files: { filename: string; originalname: string }[]) {
+// Runs before the upload is read, so a stranger's files are never even buffered
+export async function assertCanAddEvidence(actor: Actor, id: string) {
   const complaint = await loadVisible(actor, id);
   if (complaint.status === 'CLOSED') throw new ApiError(409, 'This complaint is closed');
+  if (complaint.evidence.length >= MAX_EVIDENCE)
+    throw new ApiError(400, `A complaint can have at most ${MAX_EVIDENCE} attachments`);
+  return complaint;
+}
+
+export async function addEvidence(actor: Actor, id: string, files: Express.Multer.File[]) {
+  const complaint = await assertCanAddEvidence(actor, id);
   if (complaint.evidence.length + files.length > MAX_EVIDENCE) {
     throw new ApiError(400, `A complaint can have at most ${MAX_EVIDENCE} attachments`);
   }
-  const entries = files.map((f) => ({ url: `/uploads/complaints/${f.filename}`, name: f.originalname }));
+  const entries = await saveFiles('complaints', files, ['.pdf', '.jpg', '.png', '.webp']);
   await Complaint.updateOne({ _id: complaint._id }, { $push: { evidence: { $each: entries } } });
   return getComplaint(actor, id);
+}
+
+export async function canDownload(actor: Actor, url: string) {
+  return Complaint.exists({ 'evidence.url': url, ...visibility(actor) });
 }

@@ -6,6 +6,7 @@ import { Notice } from '../models/Notice';
 import { Opportunity } from '../models/Opportunity';
 import { User } from '../models/User';
 import { sendEmail } from '../services/email.service';
+import { expirePendingBookings } from '../services/booking.service';
 import { notifyUsers } from '../services/notification.service';
 import { JobData, JobName } from './types';
 import '../models/Resource'; // registers the model, so populate('resource') works inside the worker
@@ -57,14 +58,14 @@ async function noticePublished({ noticeId }: JobData['notice.published']) {
   });
 }
 
-async function complaintUpdated({ complaintId, actorId, status }: JobData['complaint.updated']) {
+async function complaintUpdated(data: JobData['complaint.updated']) {
+  const { complaintId, actorId, status, step, assigneeId, note } = data;
   const complaint = await Complaint.findById(complaintId);
   if (!complaint) return;
   const creator = String(complaint.createdBy);
-  const assignee = complaint.assignedTo ? String(complaint.assignedTo) : null;
-  const lastNote = complaint.history[complaint.history.length - 1]?.note;
-  // One number per status change, so a complaint that is reopened later still notifies again
-  const step = complaint.history.length;
+  // step, note and assignee come from the job: the complaint may have moved on since
+  const assignee = assigneeId;
+  const lastNote = note;
 
   // Whoever made the change already knows about it, so they are never notified
   const tell = async (userId: string | null, title: string, body: string, email = false) => {
@@ -129,6 +130,21 @@ async function complaintCommented({ complaintId, commentId, actorId }: JobData['
   });
 }
 
+// An admin cancelled someone else's booking, or a request expired unanswered
+async function bookingCancelled({ bookingId }: JobData['booking.cancelled']) {
+  const booking = await Booking.findById(bookingId).populate('resource', 'name');
+  if (!booking || booking.status !== 'CANCELLED') return;
+  const name = (booking.resource as any)?.name ?? 'resource';
+  await notifyUsers([booking.bookedBy], {
+    type: 'BOOKING',
+    title: `Booking cancelled: ${name}`,
+    body: `${when(booking.start)} to ${when(booking.end)}${booking.decisionNote ? `. ${booking.decisionNote}` : ''}`,
+    link: `/bookings/${booking.id}`,
+    dedupeKey: `booking:${booking.id}:CANCELLED`,
+    email: true,
+  });
+}
+
 async function bookingDecided({ bookingId }: JobData['booking.decided']) {
   const booking = await Booking.findById(bookingId).populate('resource', 'name');
   if (!booking || (booking.status !== 'APPROVED' && booking.status !== 'REJECTED')) return;
@@ -167,6 +183,7 @@ async function opportunityCreated({ opportunityId }: JobData['opportunity.create
 
 // Runs every hour (scheduled by the worker): reminds people about deadlines in the next 24 hours
 async function deadlinesScan() {
+  await expirePendingBookings();
   const now = new Date();
   const soon = new Date(now.getTime() + DAY_MS);
 
@@ -212,6 +229,7 @@ export const handlers: { [N in JobName]: (data: JobData[N]) => Promise<void> } =
   'notice.published': noticePublished,
   'complaint.updated': complaintUpdated,
   'complaint.commented': complaintCommented,
+  'booking.cancelled': bookingCancelled,
   'booking.decided': bookingDecided,
   'opportunity.created': opportunityCreated,
   'deadlines.scan': deadlinesScan,

@@ -200,9 +200,7 @@ export async function recommend(actor: Actor, limit: number) {
     deadline: { $gte: now },
     _id: { $nin: appliedIds },
     $and: [branchMatch(profile.branch), yearMatch(profile.year)],
-  })
-    .sort({ deadline: 1 })
-    .limit(200); // plenty for one campus; keeps the scoring step cheap
+  }).lean(); // score every eligible posting: cutting off by deadline first could drop the best match
 
   const ranked = candidates
     .map((doc) => ({ doc, ...scoreOpportunity(profile, doc, engagedCategories, now) }))

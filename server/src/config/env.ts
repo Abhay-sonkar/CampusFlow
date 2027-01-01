@@ -14,6 +14,7 @@ const schema = z.object({
   CLIENT_URL: blankAsUnset(z.url({ protocol: /^https?$/ }).default('http://localhost:5173')),
   // Optional: with no Redis the app still works, just without caching, rate limiting and the job queue
   REDIS_URL: z.string().optional(),
+  DNS_SERVERS: z.string().optional(),
   // "off" is only for load testing, and is ignored in production
   RATE_LIMIT: blankAsUnset(z.enum(['on', 'off']).default('on')),
   // Optional: with no SMTP settings, emails are only printed in the worker's terminal

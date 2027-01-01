@@ -1,4 +1,4 @@
-import { Request, Response } from 'express';
+import { NextFunction, Request, Response } from 'express';
 import * as noticeService from '../services/notice.service';
 import { ApiError } from '../utils/ApiError';
 import { listNoticesQuery } from '../validators/notice.schema';
@@ -45,15 +45,12 @@ export async function remove(req: Request, res: Response) {
   res.json({ success: true, message: 'Notice deleted' });
 }
 
+export async function checkAttachmentAccess(req: Request, _res: Response, next: NextFunction) {
+  await noticeService.assertCanManage(actor(req), idOf(req));
+  next();
+}
+
 export async function uploadAttachment(req: Request, res: Response) {
-  const file = req.file;
-  if (!file) throw new ApiError(400, 'Attach a PDF in the "file" field');
-  try {
-    const notice = await noticeService.setAttachment(actor(req), idOf(req), file);
-    res.json({ success: true, notice });
-  } catch (err) {
-    // The upload already hit the disk; remove it if the request was refused
-    await noticeService.removeFile(`/uploads/notices/${file.filename}`);
-    throw err;
-  }
+  if (!req.file) throw new ApiError(400, 'Attach a PDF in the "file" field');
+  res.json({ success: true, notice: await noticeService.setAttachment(actor(req), idOf(req), req.file) });
 }

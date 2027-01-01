@@ -5,3 +5,4 @@ dist
 cookies.txt
 uploads
 coverage
+*.rdb

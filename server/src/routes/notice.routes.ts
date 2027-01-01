@@ -21,6 +21,12 @@ router.patch('/:id', canManage, validate(updateNoticeSchema), asyncHandler(notic
 router.delete('/:id', canManage, asyncHandler(notices.remove));
 router.post('/:id/publish', canManage, asyncHandler(notices.publish));
 router.post('/:id/unpublish', canManage, asyncHandler(notices.unpublish));
-router.post('/:id/attachment', canManage, uploadPdf.single('file'), asyncHandler(notices.uploadAttachment));
+router.post(
+  '/:id/attachment',
+  canManage,
+  asyncHandler(notices.checkAttachmentAccess),
+  uploadPdf,
+  asyncHandler(notices.uploadAttachment),
+);
 
 export default router;

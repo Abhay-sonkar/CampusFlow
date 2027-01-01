@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import * as complaints from '../controllers/complaint.controller';
 import { authenticate, authorize } from '../middleware/auth';
-import { uploadEvidence } from '../middleware/uploadEvidence';
+import { uploadEvidence } from '../middleware/upload';
 import { validate } from '../middleware/validate';
 import { asyncHandler } from '../utils/asyncHandler';
 import {
@@ -31,6 +31,11 @@ router.post('/:id/confirm', asyncHandler(complaints.confirm));
 router.post('/:id/reopen', validate(reopenSchema), asyncHandler(complaints.reopen));
 
 router.post('/:id/comments', validate(commentSchema), asyncHandler(complaints.comment));
-router.post('/:id/evidence', uploadEvidence.array('files', 5), asyncHandler(complaints.uploadEvidence));
+router.post(
+  '/:id/evidence',
+  asyncHandler(complaints.checkEvidenceAccess),
+  uploadEvidence,
+  asyncHandler(complaints.uploadEvidence),
+);
 
 export default router;

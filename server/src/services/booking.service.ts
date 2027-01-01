@@ -142,6 +142,7 @@ export async function cancelBooking(actor: Actor, id: string) {
     { returnDocument: 'after' },
   );
   if (!updated) throw new ApiError(409, 'This booking can no longer be cancelled');
+  if (String(updated.bookedBy) !== actor.id) void enqueueJob('booking.cancelled', { bookingId: id });
   return getBooking(actor, id);
 }
 
@@ -173,4 +174,25 @@ export async function getAvailability(resourceId: string, from?: Date, to?: Date
     isFree: bookings.length === 0,
     bookings,
   };
+}
+
+const PENDING_TTL_MS = 2 * DAY_MS;
+
+// Unanswered requests must not hold a room forever: expire after 48 hours, or once the start time passes
+export async function expirePendingBookings(now = new Date()) {
+  const stale = await Booking.find({
+    status: 'PENDING',
+    $or: [{ createdAt: { $lte: new Date(now.getTime() - PENDING_TTL_MS) } }, { start: { $lte: now } }],
+  })
+    .select('_id')
+    .limit(500);
+  for (const { id } of stale) {
+    const updated = await Booking.findOneAndUpdate(
+      { _id: id, status: 'PENDING' }, // an admin may have just decided it
+      { $set: { status: 'CANCELLED', holdsSlot: false, cancelledAt: now, decisionNote: 'Expired without a decision' } },
+      { returnDocument: 'after' },
+    );
+    if (updated) void enqueueJob('booking.cancelled', { bookingId: id });
+  }
+  return stale.length;
 }

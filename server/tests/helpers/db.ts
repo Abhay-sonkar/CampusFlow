@@ -1,4 +1,3 @@
-import dns from 'dns';
 import { MongoMemoryServer } from 'mongodb-memory-server';
 import mongoose from 'mongoose';
 
@@ -10,9 +9,7 @@ const dbName = `campusflow_test_${process.pid}_${Date.now()}_${Math.floor(Math.r
 
 export async function startTestDb() {
   let uri = process.env.TEST_MONGO_URI; // optional: use a MongoDB you already run (local, Docker, CI service, Atlas)
-  if (uri) {
-    dns.setServers(['8.8.8.8', '1.1.1.1']); // same workaround as the server, for mongodb+srv:// links
-  } else {
+  if (!uri) {
     // Test against the same major version you run in production (Atlas is 8.0)
     memory = await MongoMemoryServer.create({ binary: { version: process.env.MONGOMS_VERSION ?? '8.0.4' } });
     uri = memory.getUri();

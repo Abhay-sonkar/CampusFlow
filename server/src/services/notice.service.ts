@@ -4,6 +4,7 @@ import path from 'path';
 import { enqueueJob } from '../jobs/enqueue';
 import { Notice } from '../models/Notice';
 import { Role, User } from '../models/User';
+import { saveFiles } from '../middleware/upload';
 import { ApiError } from '../utils/ApiError';
 import { cached, invalidate } from '../utils/cache';
 import { CreateNoticeInput, ListNoticesQuery, UpdateNoticeInput } from '../validators/notice.schema';
@@ -167,14 +168,23 @@ export async function deleteNotice(actor: Actor, id: string) {
   await invalidate('notices');
 }
 
-export async function setAttachment(actor: Actor, id: string, file: { filename: string; originalname: string }) {
+export const assertCanManage = loadManageable;
+
+export async function setAttachment(actor: Actor, id: string, file: Express.Multer.File) {
   const notice = await loadManageable(actor, id);
+  const [saved] = await saveFiles('notices', [file], ['.pdf']);
   await removeFile(notice.attachmentUrl); // replace any previous PDF
-  notice.attachmentUrl = `/uploads/notices/${file.filename}`;
-  notice.attachmentName = file.originalname;
+  notice.attachmentUrl = saved.url;
+  notice.attachmentName = saved.name;
   await notice.save();
   await invalidate('notices');
   return notice;
 }
 
-export { removeFile };
+// Same visibility rule as reading the notice itself
+export async function canDownload(actor: Actor, url: string) {
+  const notice = await Notice.findOne({ attachmentUrl: url }).select('_id');
+  if (!notice) return false;
+  await getNotice(actor, notice.id); // throws 404 when this person may not see it
+  return true;
+}

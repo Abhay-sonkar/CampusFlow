@@ -12,8 +12,7 @@ export interface IUser {
   branch?: string;
   year?: number;
   skills: string[];
-  isEmailVerified: boolean;
-  refreshTokenHash?: string;
+  sessions: { sid: string; hash: string; prevHash?: string; rotatedAt: Date }[];
 }
 
 const userSchema = new Schema<IUser>(
@@ -25,9 +24,12 @@ const userSchema = new Schema<IUser>(
     branch: String,
     year: { type: Number, min: 1, max: 5 },
     skills: { type: [String], default: [] },
-    isEmailVerified: { type: Boolean, default: false },
-    // Hash of the user's current refresh token (never the token itself)
-    refreshTokenHash: { type: String, select: false },
+    // One entry per signed-in device, newest last. Only token hashes are stored.
+    sessions: {
+      type: [{ _id: false, sid: String, hash: String, prevHash: String, rotatedAt: Date }],
+      default: [],
+      select: false,
+    },
   },
   { timestamps: true },
 );

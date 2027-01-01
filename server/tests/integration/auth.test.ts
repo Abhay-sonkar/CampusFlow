@@ -105,8 +105,8 @@ describe('role-based access', () => {
   it('keeps students out of admin routes (403) and lets admins in', async () => {
     const student = await makeUser('student-rbac@test.com');
     const admin = await makeUser('admin-rbac@test.com', 'COLLEGE_ADMIN');
-    expect((await api().get('/api/auth/admin-check').set(auth(student.token))).status).toBe(403);
-    expect((await api().get('/api/auth/admin-check').set(auth(admin.token))).status).toBe(200);
+    expect((await api().get('/api/admin/jobs/stats').set(auth(student.token))).status).toBe(403);
+    expect((await api().get('/api/admin/jobs/stats').set(auth(admin.token))).status).toBe(200);
   });
 });
 
@@ -115,23 +115,23 @@ describe('refresh tokens', () => {
     await register({ name: 'Refresher', email: 'refresh@test.com', password: PASSWORD });
     const agent = request.agent(app); // an agent remembers cookies, like a browser
     await agent.post('/api/auth/login').send({ email: 'refresh@test.com', password: PASSWORD });
-    const res = await agent.post('/api/auth/refresh');
+    const res = await agent.post('/api/auth/refresh').set('X-Requested-With', 'CampusFlow');
     expect(res.status).toBe(200);
     expect(res.body.accessToken).toEqual(expect.any(String));
   });
 
   it('refuses a refresh with no cookie', async () => {
-    expect((await api().post('/api/auth/refresh')).status).toBe(401);
+    expect((await api().post('/api/auth/refresh').set('X-Requested-With', 'CampusFlow')).status).toBe(401);
   });
 
   it('replaces the token on every refresh, so a stolen old one stops working', async () => {
     await register({ name: 'Rotator', email: 'rotate@test.com', password: PASSWORD });
     const first = cookieOf(await login('rotate@test.com'));
 
-    const refreshed = await api().post('/api/auth/refresh').set('Cookie', first);
+    const refreshed = await api().post('/api/auth/refresh').set('X-Requested-With', 'CampusFlow').set('Cookie', first);
     expect(refreshed.status).toBe(200);
 
-    const replay = await api().post('/api/auth/refresh').set('Cookie', first);
+    const replay = await api().post('/api/auth/refresh').set('X-Requested-With', 'CampusFlow').set('Cookie', first);
     expect(replay.status).toBe(401);
   });
 
@@ -139,8 +139,12 @@ describe('refresh tokens', () => {
     await register({ name: 'Leaver', email: 'leave@test.com', password: PASSWORD });
     const cookie = cookieOf(await login('leave@test.com'));
 
-    expect((await api().post('/api/auth/logout').set('Cookie', cookie)).status).toBe(200);
-    expect((await api().post('/api/auth/refresh').set('Cookie', cookie)).status).toBe(401);
+    expect(
+      (await api().post('/api/auth/logout').set('X-Requested-With', 'CampusFlow').set('Cookie', cookie)).status,
+    ).toBe(200);
+    expect(
+      (await api().post('/api/auth/refresh').set('X-Requested-With', 'CampusFlow').set('Cookie', cookie)).status,
+    ).toBe(401);
   });
 });
 
@@ -160,5 +164,24 @@ describe('profile updates', () => {
     expect((await api().patch('/api/users/me').set(auth(user.token)).send({})).status).toBe(400);
     expect((await api().patch('/api/users/me').set(auth(user.token)).send({ year: 9 })).status).toBe(400);
     expect((await api().patch('/api/users/me').send({ year: 2 })).status).toBe(401);
+  });
+});
+
+describe('sessions', () => {
+  const refresh = (cookie: string) =>
+    api().post('/api/auth/refresh').set('X-Requested-With', 'CampusFlow').set('Cookie', cookie);
+
+  it('keeps two devices signed in at once', async () => {
+    await register({ name: 'Two Devices', email: 'devices@test.com', password: PASSWORD });
+    const laptop = cookieOf(await login('devices@test.com'));
+    const phone = cookieOf(await login('devices@test.com'));
+    expect((await refresh(laptop)).status).toBe(200);
+    expect((await refresh(phone)).status).toBe(200);
+  });
+
+  it('refuses a refresh without the CSRF header', async () => {
+    await register({ name: 'Csrf', email: 'csrf@test.com', password: PASSWORD });
+    const cookie = cookieOf(await login('csrf@test.com'));
+    expect((await api().post('/api/auth/refresh').set('Cookie', cookie)).status).toBe(403);
   });
 });

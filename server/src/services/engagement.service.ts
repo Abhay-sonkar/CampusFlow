@@ -2,6 +2,7 @@ import { isValidObjectId } from 'mongoose';
 import { Application } from '../models/Application';
 import { Bookmark } from '../models/Bookmark';
 import { Opportunity } from '../models/Opportunity';
+import { invalidate } from '../utils/cache';
 import { ApiError } from '../utils/ApiError';
 import { isEligible } from '../utils/eligibility';
 import { ListApplicationsQuery, ListBookmarksQuery } from '../validators/application.schema';
@@ -28,6 +29,7 @@ export async function addBookmark(actor: Actor, opportunityId: string) {
   try {
     await Bookmark.create({ user: actor.id, opportunity: opportunity._id });
     await Opportunity.updateOne({ _id: opportunity._id }, { $inc: { bookmarkCount: 1 } });
+    await invalidate('opportunities');
   } catch (err) {
     // Already saved: that is fine, saving twice does nothing (and the counter is not touched)
     if (!isDuplicateKey(err)) throw err;
@@ -38,12 +40,16 @@ export async function removeBookmark(actor: Actor, opportunityId: string) {
   if (!isValidObjectId(opportunityId)) throw oppNotFound();
   const result = await Bookmark.deleteOne({ user: actor.id, opportunity: opportunityId });
   if (result.deletedCount > 0) {
-    await Opportunity.updateOne({ _id: opportunityId }, { $inc: { bookmarkCount: -1 } });
+    await Opportunity.updateOne({ _id: opportunityId, bookmarkCount: { $gt: 0 } }, { $inc: { bookmarkCount: -1 } });
+    await invalidate('opportunities');
   }
 }
 
 export async function listBookmarks(actor: Actor, query: ListBookmarksQuery) {
-  const filter = { user: actor.id };
+  // Deactivated postings are hidden here too, and do not count towards the total
+  const saved = await Bookmark.distinct('opportunity', { user: actor.id });
+  const active = await Opportunity.distinct('_id', { _id: { $in: saved }, isActive: true });
+  const filter = { user: actor.id, opportunity: { $in: active } } as Record<string, any>;
   const [docs, total] = await Promise.all([
     Bookmark.find(filter)
       .sort({ createdAt: -1 })
@@ -73,6 +79,7 @@ export async function applyTo(actor: Actor, opportunityId: string, notes?: strin
   try {
     const application = await Application.create({ user: actor.id, opportunity: opportunity._id, notes });
     await Opportunity.updateOne({ _id: opportunity._id }, { $inc: { applicationCount: 1 } });
+    await invalidate('opportunities');
     return application.populate('opportunity', 'title category organization deadline');
   } catch (err) {
     if (isDuplicateKey(err)) throw new ApiError(409, 'You are already tracking an application for this opportunity');
@@ -110,5 +117,9 @@ export async function removeApplication(actor: Actor, id: string) {
   if (!isValidObjectId(id)) throw appNotFound();
   const application = await Application.findOneAndDelete({ _id: id, user: actor.id });
   if (!application) throw appNotFound();
-  await Opportunity.updateOne({ _id: application.opportunity }, { $inc: { applicationCount: -1 } });
+  await Opportunity.updateOne(
+    { _id: application.opportunity, applicationCount: { $gt: 0 } },
+    { $inc: { applicationCount: -1 } },
+  );
+  await invalidate('opportunities');
 }

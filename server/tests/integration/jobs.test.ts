@@ -98,7 +98,13 @@ describe('job: complaint.updated', () => {
 
   it('tells the student and the assignee when the admin assigns it', async () => {
     const c = await complaint('ASSIGNED', [step(null, 'OPEN', cse1.id), step('OPEN', 'ASSIGNED', admin.id)]);
-    await processJob('complaint.updated', { complaintId: c.id, actorId: admin.id, status: 'ASSIGNED' });
+    await processJob('complaint.updated', {
+      complaintId: c.id,
+      actorId: admin.id,
+      status: 'ASSIGNED',
+      step: 2,
+      assigneeId: author.id,
+    });
 
     const mine = await Notification.find({ dedupeKey: `complaint:${c.id}:2` });
     expect(mine.map((n) => [String(n.user), n.title])).toEqual(
@@ -118,7 +124,13 @@ describe('job: complaint.updated', () => {
       step('IN_PROGRESS', 'RESOLVED', author.id),
     ]);
     enqueueMock.mockClear();
-    await processJob('complaint.updated', { complaintId: c.id, actorId: author.id, status: 'RESOLVED' });
+    await processJob('complaint.updated', {
+      complaintId: c.id,
+      actorId: author.id,
+      status: 'RESOLVED',
+      step: 4,
+      assigneeId: author.id,
+    });
 
     expect(await recipients(`complaint:${c.id}:4`)).toEqual([cse1.id]);
     expect(emailJobs()).toHaveLength(1);
@@ -310,5 +322,25 @@ describe('job: complaint.commented', () => {
     await processJob('complaint.commented', data);
 
     expect(await recipients(`complaint:${c.id}:comment:${commentId}`)).toEqual([cse1.id]);
+  });
+});
+
+describe('pending bookings', () => {
+  it('expire after 48 hours and free the slot', async () => {
+    const start = daysFromNow(5);
+    const booking = await Booking.create({
+      resource: new mongoose.Types.ObjectId(),
+      bookedBy: cse1.id,
+      purpose: 'Waiting',
+      start,
+      end: new Date(start.getTime() + 3600000),
+      slots: [1],
+    });
+    await processJob('deadlines.scan', {});
+    expect((await Booking.findById(booking.id))?.status).toBe('PENDING');
+
+    await Booking.collection.updateOne({ _id: booking._id }, { $set: { createdAt: daysFromNow(-3) } });
+    await processJob('deadlines.scan', {});
+    expect(await Booking.findById(booking.id)).toMatchObject({ status: 'CANCELLED', holdsSlot: false });
   });
 });

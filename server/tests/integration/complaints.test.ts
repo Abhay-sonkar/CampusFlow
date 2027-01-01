@@ -108,6 +108,8 @@ describe('assigning', () => {
       complaintId: id,
       actorId: admin.id,
       status: 'ASSIGNED',
+      step: 2,
+      assigneeId: staff.id,
     });
   });
 });
@@ -203,9 +205,18 @@ describe('comments and evidence', () => {
         .set(auth(student.token))
         .attach('files', content, { filename, contentType });
 
-    const png = await upload(Buffer.from('not really a picture, but sent as one'), 'proof.png', 'image/png');
+    const fake = await upload(Buffer.from('not really a picture, but sent as one'), 'proof.png', 'image/png');
+    expect(fake.status).toBe(400);
+
+    const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]);
+    const png = await upload(bytes, 'proof.png', 'image/png');
     expect(png.status).toBe(200);
     expect(png.body.complaint.evidence).toHaveLength(1);
+
+    const { url } = png.body.complaint.evidence[0];
+    expect((await api().get(url)).status).toBe(401);
+    expect((await api().get(url).set(auth(otherStudent.token))).status).toBe(404);
+    expect((await api().get(url).set(auth(student.token))).status).toBe(200);
 
     // Tidy up the file the test just wrote to the uploads folder
     fs.unlinkSync(path.join(process.cwd(), png.body.complaint.evidence[0].url));

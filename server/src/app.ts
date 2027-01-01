@@ -2,7 +2,7 @@ import cookieParser from 'cookie-parser';
 import cors from 'cors';
 import express from 'express';
 import helmet from 'helmet';
-import path from 'path';
+import mongoose from 'mongoose';
 import swaggerUi from 'swagger-ui-express';
 import { env } from './config/env';
 import { redis } from './config/redis';
@@ -21,6 +21,7 @@ import noticeRoutes from './routes/notice.routes';
 import notificationRoutes from './routes/notification.routes';
 import opportunityRoutes from './routes/opportunity.routes';
 import resourceRoutes from './routes/resource.routes';
+import uploadRoutes from './routes/upload.routes';
 import userRoutes from './routes/user.routes';
 
 export const app = express();
@@ -34,8 +35,12 @@ app.use(cookieParser());
 app.use(sanitizeInput);
 app.use(requestLogger);
 
+// 503 when the database is down, so Docker and the host stop sending traffic here
 app.get('/api/health', (_req, res) => {
-  res.json({ success: true, status: 'ok', redis: redis ? redis.status : 'disabled' });
+  const up = mongoose.connection.readyState === 1;
+  res
+    .status(up ? 200 : 503)
+    .json({ success: up, status: up ? 'ok' : 'database unavailable', redis: redis ? redis.status : 'disabled' });
 });
 app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(openapiDocument));
 
@@ -45,7 +50,7 @@ app.use('/api/auth/login', rateLimit({ name: 'login-ip', limit: 100, windowSecon
 app.use('/api/auth/register', rateLimit({ name: 'register', limit: 40, windowSeconds: 60 }));
 app.use('/api', rateLimit({ name: 'global', limit: 300, windowSeconds: 60, key: byUserOrIp }));
 
-app.use('/uploads', express.static(path.join(process.cwd(), 'uploads')));
+app.use('/uploads', uploadRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/users', userRoutes);
 app.use('/api/notices', noticeRoutes);

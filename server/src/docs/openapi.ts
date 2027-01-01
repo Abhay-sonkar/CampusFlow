@@ -1,190 +1,107 @@
-// Hand-written OpenAPI 3.0 description of the API: every route, who may call it, and what it returns.
-// Served at /api-docs as an interactive page (Swagger UI) where requests can be tried from the browser.
+// OpenAPI description, served at /api-docs. Request bodies are generated from the Zod schemas the
+// routes validate with, so they cannot drift. tests/unit/openapi.test.ts fails if a route is missing.
+import { z } from 'zod';
+import { applySchema, updateApplicationSchema } from '../validators/application.schema';
+import { loginSchema, registerSchema } from '../validators/auth.schema';
+import { createBookingSchema, rejectSchema } from '../validators/booking.schema';
+import * as complaint from '../validators/complaint.schema';
+import { createDepartmentSchema, updateDepartmentSchema } from '../validators/department.schema';
+import { createNoticeSchema, updateNoticeSchema } from '../validators/notice.schema';
+import { createOpportunitySchema, updateOpportunitySchema } from '../validators/opportunity.schema';
+import { createResourceSchema, updateResourceSchema } from '../validators/resource.schema';
+import { updateProfileSchema } from '../validators/user.schema';
+
+type Route = [method: 'get' | 'post' | 'patch' | 'delete', path: string, summary: string, body?: z.ZodType | 'file'];
+
+export const ROUTES: Route[] = [
+  ['post', '/auth/register', 'Create a STUDENT account', registerSchema],
+  ['post', '/auth/login', 'Sign in', loginSchema],
+  ['post', '/auth/refresh', 'New access token (cookie + X-Requested-With: CampusFlow)'],
+  ['post', '/auth/logout', 'End this session (cookie + X-Requested-With: CampusFlow)'],
+  ['get', '/auth/me', 'My account'],
+  ['patch', '/users/me', 'Update my profile', updateProfileSchema],
+  ['get', '/notices', 'My feed'],
+  ['get', '/notices/manage', 'Notices I manage (staff)'],
+  ['get', '/notices/{id}', 'One notice'],
+  ['post', '/notices', 'Create a draft (staff)', createNoticeSchema],
+  ['patch', '/notices/{id}', 'Edit (author or admin)', updateNoticeSchema],
+  ['delete', '/notices/{id}', 'Delete (author or admin)'],
+  ['post', '/notices/{id}/publish', 'Publish'],
+  ['post', '/notices/{id}/unpublish', 'Unpublish'],
+  ['post', '/notices/{id}/attachment', 'Attach a PDF', 'file'],
+  ['get', '/departments', 'Active departments'],
+  ['post', '/departments', 'Create (admin)', createDepartmentSchema],
+  ['patch', '/departments/{id}', 'Update (admin)', updateDepartmentSchema],
+  ['get', '/complaints', 'Complaints visible to me'],
+  ['post', '/complaints', 'File a complaint', complaint.createComplaintSchema],
+  ['get', '/complaints/{id}', 'One complaint'],
+  ['post', '/complaints/{id}/assign', 'Assign (admin)', complaint.assignSchema],
+  ['post', '/complaints/{id}/status', 'Move forward (staff)', complaint.statusSchema],
+  ['post', '/complaints/{id}/confirm', 'Confirm resolution (creator)'],
+  ['post', '/complaints/{id}/reopen', 'Reopen (creator)', complaint.reopenSchema],
+  ['post', '/complaints/{id}/comments', 'Comment', complaint.commentSchema],
+  ['post', '/complaints/{id}/evidence', 'Upload evidence', 'file'],
+  ['get', '/resources', 'Bookable resources'],
+  ['get', '/resources/{id}', 'One resource'],
+  ['get', '/resources/{id}/availability', 'Taken slots'],
+  ['post', '/resources', 'Create (admin)', createResourceSchema],
+  ['patch', '/resources/{id}', 'Update (admin)', updateResourceSchema],
+  ['post', '/bookings', 'Request a booking', createBookingSchema],
+  ['get', '/bookings/mine', 'My bookings'],
+  ['get', '/bookings', 'All bookings (admin)'],
+  ['get', '/bookings/{id}', 'One booking'],
+  ['post', '/bookings/{id}/approve', 'Approve (admin)'],
+  ['post', '/bookings/{id}/reject', 'Reject (admin)', rejectSchema],
+  ['post', '/bookings/{id}/cancel', 'Cancel (owner or admin)'],
+  ['get', '/opportunities', 'Browse'],
+  ['get', '/opportunities/recommended', 'Recommended for me'],
+  ['get', '/opportunities/bookmarks', 'My bookmarks'],
+  ['get', '/opportunities/{id}', 'One opportunity'],
+  ['post', '/opportunities', 'Post (staff)', createOpportunitySchema],
+  ['patch', '/opportunities/{id}', 'Edit', updateOpportunitySchema],
+  ['delete', '/opportunities/{id}', 'Delete'],
+  ['post', '/opportunities/{id}/bookmark', 'Bookmark'],
+  ['delete', '/opportunities/{id}/bookmark', 'Remove bookmark'],
+  ['post', '/opportunities/{id}/apply', 'Track an application', applySchema],
+  ['get', '/applications', 'My applications'],
+  ['patch', '/applications/{id}', 'Update my application', updateApplicationSchema],
+  ['delete', '/applications/{id}', 'Remove my application'],
+  ['get', '/notifications', 'My notifications'],
+  ['get', '/notifications/unread-count', 'Unread count'],
+  ['post', '/notifications/read-all', 'Mark all read'],
+  ['post', '/notifications/{id}/read', 'Mark one read'],
+  ['get', '/admin/jobs/stats', 'Queue statistics (admin)'],
+  ['post', '/admin/jobs/deadline-scan', 'Run the deadline scan (admin)'],
+];
+
+const PUBLIC = ['/auth/register', '/auth/login', '/auth/refresh', '/auth/logout'];
+const fileBody = {
+  type: 'object',
+  properties: { file: { type: 'string', format: 'binary' }, files: { type: 'string', format: 'binary' } },
+};
+
+const paths: Record<string, Record<string, unknown>> = {};
+for (const [method, path, summary, body] of ROUTES) {
+  const schema = body === 'file' ? fileBody : body && z.toJSONSchema(body, { io: 'input', unrepresentable: 'any' });
+  (paths[path] ??= {})[method] = {
+    tags: [path.split('/')[1]],
+    summary,
+    ...(PUBLIC.includes(path) && { security: [] }),
+    ...(path.includes('{id}') && {
+      parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
+    }),
+    ...(schema && {
+      requestBody: { content: { [body === 'file' ? 'multipart/form-data' : 'application/json']: { schema } } },
+    }),
+    responses: { '2XX': { description: 'Success' }, '4XX': { description: 'Error: { success: false, message }' } },
+  };
+}
+
 export const openapiDocument = {
-  openapi: '3.0.3',
-  info: {
-    title: 'CampusFlow API',
-    version: '1.0.0',
-    description:
-      'Centralized campus operations platform: notices, complaints, resource booking, opportunities, notifications.',
-  },
+  openapi: '3.1.0',
+  info: { title: 'CampusFlow API', version: '1.0.0' },
   servers: [{ url: '/api' }],
-  components: {
-    securitySchemes: {
-      bearerAuth: {
-        type: 'http',
-        scheme: 'bearer',
-        bearerFormat: 'JWT',
-        description: 'Paste the accessToken from /auth/login',
-      },
-    },
-    schemas: {
-      Error: {
-        type: 'object',
-        properties: { success: { type: 'boolean', example: false }, message: { type: 'string' } },
-      },
-    },
-  },
+  components: { securitySchemes: { bearerAuth: { type: 'http', scheme: 'bearer', bearerFormat: 'JWT' } } },
   security: [{ bearerAuth: [] }],
-  tags: [
-    { name: 'Auth' },
-    { name: 'Notices' },
-    { name: 'Complaints' },
-    { name: 'Bookings' },
-    { name: 'Opportunities' },
-    { name: 'Notifications' },
-  ],
-  paths: {
-    '/auth/register': {
-      post: {
-        tags: ['Auth'],
-        summary: 'Create a STUDENT account',
-        security: [],
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['name', 'email', 'password'],
-                properties: {
-                  name: { type: 'string' },
-                  email: { type: 'string' },
-                  password: { type: 'string' },
-                  branch: { type: 'string' },
-                  year: { type: 'integer' },
-                },
-              },
-            },
-          },
-        },
-        responses: {
-          '201': { description: 'Created' },
-          '400': { description: 'Validation failed' },
-          '409': { description: 'Email already registered' },
-        },
-      },
-    },
-    '/auth/login': {
-      post: {
-        tags: ['Auth'],
-        summary: 'Log in',
-        security: [],
-        requestBody: {
-          required: true,
-          content: {
-            'application/json': {
-              schema: {
-                type: 'object',
-                required: ['email', 'password'],
-                properties: { email: { type: 'string' }, password: { type: 'string' } },
-              },
-            },
-          },
-        },
-        responses: {
-          '200': { description: 'Returns accessToken; sets an httpOnly refresh cookie' },
-          '401': { description: 'Invalid email or password' },
-        },
-      },
-    },
-    '/auth/me': {
-      get: {
-        tags: ['Auth'],
-        summary: 'My profile',
-        responses: { '200': { description: 'OK' }, '401': { description: 'Not logged in' } },
-      },
-    },
-    '/notices': {
-      get: {
-        tags: ['Notices'],
-        summary: 'My personalised feed (published notices for my role/branch/year)',
-        responses: { '200': { description: 'OK' } },
-      },
-      post: {
-        tags: ['Notices'],
-        summary: 'Create a draft notice (FACULTY/CLUB_ADMIN/COLLEGE_ADMIN)',
-        responses: { '201': { description: 'Created' }, '403': { description: 'Not allowed' } },
-      },
-    },
-    '/notices/{id}/publish': {
-      post: {
-        tags: ['Notices'],
-        summary: 'Publish a notice',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { '200': { description: 'OK' } },
-      },
-    },
-    '/complaints': {
-      get: {
-        tags: ['Complaints'],
-        summary: 'Complaints I filed or am assigned to',
-        responses: { '200': { description: 'OK' } },
-      },
-      post: { tags: ['Complaints'], summary: 'File a complaint', responses: { '201': { description: 'Created' } } },
-    },
-    '/complaints/{id}/status': {
-      post: {
-        tags: ['Complaints'],
-        summary: 'Move a complaint to IN_PROGRESS or RESOLVED (staff only)',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: {
-          '200': { description: 'OK' },
-          '409': { description: 'That move is not allowed from the current status' },
-        },
-      },
-    },
-    '/bookings': {
-      post: {
-        tags: ['Bookings'],
-        summary: 'Request a resource for a time window',
-        responses: {
-          '201': { description: 'Created (PENDING)' },
-          '409': { description: 'Overlaps an existing booking' },
-        },
-      },
-    },
-    '/bookings/{id}/approve': {
-      post: {
-        tags: ['Bookings'],
-        summary: 'Approve a pending booking (COLLEGE_ADMIN)',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { '200': { description: 'OK' } },
-      },
-    },
-    '/resources/{id}/availability': {
-      get: {
-        tags: ['Bookings'],
-        summary: 'Which time slots are taken for a resource',
-        parameters: [{ name: 'id', in: 'path', required: true, schema: { type: 'string' } }],
-        responses: { '200': { description: 'OK' } },
-      },
-    },
-    '/opportunities': {
-      get: {
-        tags: ['Opportunities'],
-        summary: 'Browse opportunities (filters: q, category, skills, branch, year, eligibleForMe)',
-        responses: { '200': { description: 'OK' } },
-      },
-      post: {
-        tags: ['Opportunities'],
-        summary: 'Post an opportunity (staff)',
-        responses: { '201': { description: 'Created' } },
-      },
-    },
-    '/opportunities/recommended': {
-      get: {
-        tags: ['Opportunities'],
-        summary: 'My rule-based recommendations, scored and with reasons',
-        responses: { '200': { description: 'OK' } },
-      },
-    },
-    '/notifications': {
-      get: {
-        tags: ['Notifications'],
-        summary: 'My notifications (?unread=true to filter)',
-        responses: { '200': { description: 'OK' } },
-      },
-    },
-  },
-} as const;
+  paths,
+};
